@@ -42,10 +42,10 @@ jobs:
           cache: maven
 
       - name: Install shared Maven parent
-        run: mvn -B -ntp -N -f numou-core/core/parent/pom.xml install
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -N -f numou-core/core/parent/pom.xml install
 
       - name: Install Core framework aggregator POM
-        run: mvn -B -ntp -N -f numou-core/core/pom.xml install
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -N -f numou-core/core/pom.xml install
 
       - name: Verify Finance reactor
-        run: mvn -B -ntp -DskipTests=false verify
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false verify
