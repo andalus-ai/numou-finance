@@ -63,6 +63,34 @@ Finance domain -> Finance application ports/use cases
 
 Domain code must not depend on runtime or infrastructure frameworks. Consumer applications select adapters and composition modules according to deployment topology.
 
+
+## 5.1 Enforced dependency boundaries
+
+The CI domain-boundary audit inspects every POM reachable from the root
+reactor. For production (compile/runtime) dependencies, modules whose
+artifact ID identifies them as a domain module may not depend on framework,
+persistence, transport, messaging or adapter artifacts. Test-scoped
+dependencies are excluded so domain tests may use adapter fixtures.
+
+Capability integration remains allowed through public application contracts
+and explicit adapters. The policy is directional rather than a blanket ban
+on all cross-capability references:
+
+| Producer | Allowed integration direction | Must not become |
+|---|---|---|
+| Payment | Public payment API/application contracts; provider and persistence adapters at the edge | A wallet balance owner or accounting posting implementation |
+| Wallet | Wallet domain/application contracts; persistence adapters at the edge | A payment-method/provider abstraction |
+| Billing | Billing obligations/invoice contracts; explicit revenue-recognition handoff | An accounting recognition policy implementation |
+| Tax | Tax calculation/filing contracts; explicit accounting posting integration | A general-ledger owner |
+| Accounting | Stable source references and finance application contracts | The owner of source capability lifecycle data |
+
+The current CI check is intentionally a first enforceable layer rule. It does
+not yet prove all cross-capability edges are valid; the module inventory and
+integration contracts remain the review surface for those edges. Expand the
+automated rules only after the current dependency graph is verified, rather
+than blocking legitimate adapter-level integrations by guessing at package
+ownership.
+
 ## 6. Repository modules
 
 The current root reactor includes accounting, billing, common finance, payment, subscription, Syirkah, tax and wallet modules. The Finance BOM exists under `bom/` and must be included in the root reactor and validated against actual published artifacts before release. Budget is an owned capability but is not currently present in the repository tree; do not add placeholder modules or claim it has migrated until its source inventory and transfer are verified.
