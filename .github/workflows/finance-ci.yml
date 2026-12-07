@@ -22,6 +22,9 @@ jobs:
       - name: Checkout Finance
         uses: actions/checkout@v4
 
+      - name: Validate Finance Maven reactor and BOM
+        run: python3 scripts/verify-finance-reactor.py
+
       # The shared parent and framework aggregator are Core-owned source.
       # Bootstrap only their POMs; do not build or couple Finance to Core modules.
       - name: Checkout Numou Core build metadata
