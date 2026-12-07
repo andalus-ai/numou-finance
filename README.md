@@ -1,0 +1,66 @@
+# Numou Finance
+
+Numou Finance is the owner of reusable financial business capabilities in the Numou ecosystem. It can be composed into a standalone finance service, a modular-monolith application, or distributed services without duplicating financial invariants.
+
+## Ownership
+
+Finance owns:
+
+- Accounting: chart of accounts, journals, posting, fiscal periods, close, consolidation and financial reporting.
+- Payment: payment intents and execution, provider integrations, callbacks, refunds, reversals and payment lifecycle.
+- Wallet: financial accounts, holds, immutable movements, balance policy and reconciliation.
+- Billing and receivables/payables: invoices, obligations, allocation, collection and settlement scheduling.
+- Treasury, tax, subscription finance and settlement.
+- Syirkah finance: contract-linked financial calculations, profit distribution, liability settlement and accounting integration.
+- Budget: budget planning, commitments, controls, forecasting and allocation, subject to migration inventory and acceptance.
+
+Finance does not own commerce orders, procurement facts, customer/person identity, tenant lifecycle, authentication policy or source-domain earning eligibility.
+
+## Non-negotiable boundaries
+
+- Payment execution is not accounting posting.
+- Wallet balance/movement is not a payment status or a journal entry.
+- Billing/invoicing is not revenue recognition.
+- Budget authorization is not spend execution or purchasing.
+- A successful payment does not prove that a journal was posted.
+- A source capability owns the commercial/service fact; Finance owns the resulting financial obligation and posting.
+- Keep shared `Money` primitives in Numou Core/Foundation. Do not introduce a competing Money implementation here.
+- Preserve tenant scope, actor/correlation context, durable idempotency, auditability and transactional outbox/inbox behavior for side effects.
+
+## Repository layout
+
+| Area | Responsibility |
+| --- | --- |
+| `accounting/` | Ledger, journals, AR/AP, reporting, governance and consolidation |
+| `payment/` | Payment contracts, orchestration, processors and persistence adapters |
+| `wallet/` | Wallet SPI, domain, application and adapters |
+| `billing/` | Billing core and industry extensions |
+| `syirkah/` | Syirkah finance domain, application and adapters |
+| `tax/` | Tax capability |
+| `subscription/` | Subscription lifecycle and finance integration |
+| `common/` | Finance-owned shared capabilities only; not a second Foundation |
+| `bom/` | Consumer dependency/version alignment |
+
+The repository is being hardened after extraction. A directory or artifact is not evidence of a complete or independently releasable capability. Track source migration, dependency publication, tests, migrations and consumer compatibility explicitly.
+
+## Build
+
+Requires JDK 21 and Maven 3.9+.
+
+```bash
+mvn -B -ntp verify
+```
+
+The root Maven reactor is the supported repository build entry point. The shared `tech.kayys.numou:numou-framework` parent must be available from the configured Maven repository; it is intentionally resolved as an external artifact rather than through a relative path into the former monorepo.
+
+## Integration
+
+Consumers must use published public domain/application contracts or versioned API/event contracts. Do not depend on private implementation packages, persistence entities or Finance database tables. Keep adapters optional so domain/application modules remain infrastructure-neutral.
+
+Cross-capability commands/events should include tenant, actor, source/aggregate reference and revision, event/schema version, idempotency key, correlation and causation identifiers as appropriate.
+
+## Architecture and contribution
+
+Read [AGENTS.md](AGENTS.md) before making changes. See [Finance capability architecture](docs/architecture/FINANCE-CAPABILITY-ARCHITECTURE.md) for ownership, dependency and release rules. Follow the Numou Core [Domain Capability Matrix](https://github.com/andalus-ai/numu/blob/main/docs/architecture/DOMAIN-CAPABILITY-MATRIX.md) for ecosystem ownership.
+
+Do not move/delete source or claim a migration complete without source-to-target inventory and independent build/test evidence.
