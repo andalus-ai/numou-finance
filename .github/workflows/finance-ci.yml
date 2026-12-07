@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: andalus-ai/numu
-          ref: main
+          ref: 5a0cf0053f38c19eb1daefa5e824b5cbbe8ae903
           path: numou-core
 
       - name: Set up JDK 21
