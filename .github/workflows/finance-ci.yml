@@ -28,8 +28,9 @@ jobs:
       - name: Enforce Finance domain dependency boundaries
         run: python3 scripts/verify-finance-domain-boundaries.py
 
-      # The shared parent and framework aggregator are Core-owned source.
-      # Bootstrap only their POMs; do not build or couple Finance to Core modules.
+      # Core owns the shared parent, framework metadata and Foundation sources.
+      # Finance consumes the published Foundation contracts, so CI bootstraps
+      # only that bounded Core reactor rather than building all of Core.
       - name: Checkout Numou Core build metadata
         uses: actions/checkout@v4
         with:
@@ -49,6 +50,9 @@ jobs:
 
       - name: Install Core framework aggregator POM
         run: bash scripts/maven-with-central-retry.sh -B -ntp -N -f numou-core/core/pom.xml install
+
+      - name: Build and install Core Foundation contracts
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/foundation/pom.xml install
 
       - name: Verify Finance reactor
         run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false verify
