@@ -61,6 +61,6 @@ Cross-capability commands/events should include tenant, actor, source/aggregate 
 
 ## Architecture and contribution
 
-Read [AGENTS.md](AGENTS.md) before making changes. See [Finance capability architecture](docs/architecture/FINANCE-CAPABILITY-ARCHITECTURE.md) for ownership, dependency and release rules. Follow the Numou Core [Domain Capability Matrix](https://github.com/andalus-ai/numu/blob/main/docs/architecture/DOMAIN-CAPABILITY-MATRIX.md) for ecosystem ownership.
+Read [AGENTS.md](AGENTS.md) before making changes. See [Finance capability architecture](docs/architecture/FINANCE-CAPABILITY-ARCHITECTURE.md) for ownership, dependency and release rules, and the [Maven module inventory](docs/architecture/FINANCE-MAVEN-MODULE-INVENTORY.md) for reactor/BOM coverage and explicitly parked extraction gaps. Follow the Numou Core [Domain Capability Matrix](https://github.com/andalus-ai/numu/blob/main/docs/architecture/DOMAIN-CAPABILITY-MATRIX.md) for ecosystem ownership.
 
 Do not move/delete source or claim a migration complete without source-to-target inventory and independent build/test evidence.

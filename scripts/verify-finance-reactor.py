@@ -108,7 +108,11 @@ def main() -> int:
     # intentionally parked module. Report it as an error so the decision is explicit.
     parked_poms = {
         "common/numou-finance-reporting/pom.xml":
-            "legacy Billing API imports; intentionally excluded until its API migration is complete"
+            "legacy Billing API imports; intentionally excluded until its API migration is complete",
+        "payment/numou-payment-fnb/pom.xml":
+            "legacy payment model, tenant and transaction API imports; Java 25 properties also exceed the JDK 21 repository baseline",
+        "payment/numou-payment-util/pom.xml":
+            "legacy payment model, tenant and transaction API imports; Java 25 properties also exceed the JDK 21 repository baseline"
     }
     for candidate in ROOT.rglob("pom.xml"):
         if ".git" in candidate.parts or candidate.resolve() in visited:

@@ -177,11 +177,6 @@
             </dependency>
             <dependency>
                 <groupId>tech.kayys.numou</groupId>
-                <artifactId>numou-payment-util</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tech.kayys.numou</groupId>
                 <artifactId>numou-subscription-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -280,11 +275,6 @@
             <dependency>
                 <groupId>tech.kayys.numou</groupId>
                 <artifactId>numou-billing-grocery</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tech.kayys.numou</groupId>
-                <artifactId>numou-payment-fnb</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
