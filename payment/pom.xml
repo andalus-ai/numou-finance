@@ -44,22 +44,12 @@
             </dependency>
             <dependency>
                 <groupId>tech.kayys.numou</groupId>
-                <artifactId>numou-payment-fnb</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tech.kayys.numou</groupId>
                 <artifactId>numou-payment-merchant</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>tech.kayys.numou</groupId>
                 <artifactId>numou-payment-grpc</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tech.kayys.numou</groupId>
-                <artifactId>numou-payment-util</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>
