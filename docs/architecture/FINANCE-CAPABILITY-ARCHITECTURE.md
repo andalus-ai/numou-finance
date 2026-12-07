@@ -91,6 +91,21 @@ automated rules only after the current dependency graph is verified, rather
 than blocking legitimate adapter-level integrations by guessing at package
 ownership.
 
+## 5.2 Shared Core build inputs
+
+Finance modules consume the Core-owned `tech.kayys.numou:numou-foundation`
+artifact for neutral domain primitives such as Money. The Finance CI job
+therefore checks out a pinned Core revision, installs the shared Maven parent
+and framework aggregator metadata, then builds and installs the bounded
+`core/foundation` reactor before verifying Finance. It deliberately does not
+build the entire Core repository or copy Foundation source into Finance.
+
+The pinned Core revision is an explicit build input and must be advanced
+deliberately when Finance adopts a newer compatible Core contract. A clean
+Finance build is not independent until these Foundation artifacts are
+published to the configured package repository and CI verifies resolution
+from that repository without a source checkout.
+
 ## 6. Repository modules
 
 The current root reactor includes accounting, billing, common finance, payment, subscription, Syirkah, tax and wallet modules. The Finance BOM exists under `bom/` and must be included in the root reactor and validated against actual published artifacts before release. Budget is an owned capability but is not currently present in the repository tree; do not add placeholder modules or claim it has migrated until its source inventory and transfer are verified.
