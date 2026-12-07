@@ -106,11 +106,18 @@ def main() -> int:
 
     # A POM not reachable from the root reactor is likely a forgotten or
     # intentionally parked module. Report it as an error so the decision is explicit.
+    parked_poms = {
+        "common/numou-finance-reporting/pom.xml":
+            "legacy Billing API imports; intentionally excluded until its API migration is complete"
+    }
     for candidate in ROOT.rglob("pom.xml"):
-        if ".git" not in candidate.parts and candidate.resolve() not in visited:
-            errors.append(
-                f"Orphan POM is not part of the root reactor: {candidate.relative_to(ROOT)}"
-            )
+        if ".git" in candidate.parts or candidate.resolve() in visited:
+            continue
+        relative = candidate.relative_to(ROOT).as_posix()
+        if relative in parked_poms:
+            print(f"INFO: parked POM {relative}: {parked_poms[relative]}")
+        else:
+            errors.append(f"Orphan POM is not part of the root reactor: {relative}")
 
     bom_path = ROOT / "bom" / "pom.xml"
     if bom_path.is_file():
