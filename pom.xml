@@ -1,25 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
         <groupId>tech.kayys.numou</groupId>
         <artifactId>numou-framework</artifactId>
         <version>0.1.0-SNAPSHOT</version>
-        <relativePath>../core/framework/pom.xml</relativePath>
+        <!-- The shared parent is published by Numou Core; never resolve it from a sibling monorepo path. -->
+        <relativePath/>
     </parent>
 
     <artifactId>numou-finance</artifactId>
     <packaging>pom</packaging>
 
-    <name>Kayys ERP Finance - Aggregator</name>
-    <description>Universal Finance Bounded Context for POS, Coffee Shop, Retail, and E-Commerce</description>
+    <name>Numou Finance - Aggregator</name>
+    <description>Reusable Finance bounded context for accounting, payments, wallets, billing, treasury, tax and Syirkah.</description>
 
     <modules>
         <module>accounting</module>
         <module>billing</module>
+        <module>bom</module>
         <module>common</module>
         <module>payment</module>
         <module>subscription</module>
@@ -46,5 +48,4 @@
             </plugins>
         </pluginManagement>
     </build>
-
 </project>
