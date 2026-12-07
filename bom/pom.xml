@@ -17,37 +17,14 @@
 
     <name>Numou Finance BOM</name>
     <description>
-        Version alignment for the Numou Foundation and composable
-        bounded-context modules. Import this BOM in products instead of
-        repeating platform and module versions.
+        Version alignment for published Numou Finance capabilities.
+        Only artifacts built by this Finance reactor are managed at
+        ${project.version}; pending extractions are not advertised.
     </description>
 
     <dependencyManagement>
         <dependencies>
-         
-
-            <dependency>
-                <groupId>tech.kayys.numou</groupId>
-                <artifactId>numou-budget-domain</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tech.kayys.numou</groupId>
-                <artifactId>numou-budget-application</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tech.kayys.numou</groupId>
-                <artifactId>numou-budget-spi</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tech.kayys.numou</groupId>
-                <artifactId>numou-budget-adapter</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-
-            
+            <!-- Syirkah -->
             <dependency>
                 <groupId>tech.kayys.numou</groupId>
                 <artifactId>numou-syirkah-domain</artifactId>
@@ -69,7 +46,7 @@
                 <version>${project.version}</version>
             </dependency>
 
-
+            <!-- Accounting capability extensions -->
             <dependency>
                 <groupId>tech.kayys.numou</groupId>
                 <artifactId>numou-accounting-islamic</artifactId>
@@ -116,8 +93,6 @@
                 <version>${project.version}</version>
             </dependency>
 
-
-            
             <!-- Test and static-analysis dependencies -->
             <dependency>
                 <groupId>org.junit</groupId>
@@ -131,9 +106,6 @@
                 <artifactId>archunit-junit5</artifactId>
                 <version>${archunit.version}</version>
             </dependency>
-
-
-            
         </dependencies>
     </dependencyManagement>
 </project>
