@@ -1,6 +1,6 @@
 package tech.kayys.numou.accounting.application.islamic;
 
-import tech.kayys.numou.accounting.domain.islamic.IslamicContractType;
+import tech.kayys.numou.accounting.domain.islamic.ShariaContractType;
 import tech.kayys.numou.accounting.domain.islamic.SukukCertificate;
 import tech.kayys.numou.accounting.domain.islamic.ZakatCalculation;
 
@@ -26,7 +26,7 @@ public final class IslamicFinanceService {
     public SukukCertificate registerSukuk(
             String certificateId,
             String name,
-            IslamicContractType contractType,
+            ShariaContractType contractType,
             String underlyingAssetReference,
             BigDecimal faceValue,
             BigDecimal profitSharingRatio,
