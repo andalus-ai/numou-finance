@@ -60,6 +60,19 @@ class CqrsAndOutboxTest {
         outboxList.clear();
 
         accountRepo = new AccountRepository() {
+            @Override public Uni<Optional<Account>> findById(TenantRef tenantId, LedgerId ledgerId, AccountId id) {
+                return Uni.createFrom().item(Optional.ofNullable(accounts.get(id))
+                        .filter(a -> a.tenantId().equals(tenantId) && a.ledgerId().equals(ledgerId)));
+            }
+            @Override public Uni<Optional<Account>> findByAccountNumber(TenantRef tenantId, LedgerId ledgerId, String number) {
+                return Uni.createFrom().item(accounts.values().stream()
+                        .filter(a -> a.tenantId().equals(tenantId) && a.ledgerId().equals(ledgerId))
+                        .filter(a -> a.getAccountNumber().equals(number)).findFirst());
+            }
+            @Override public Uni<List<Account>> findAll(TenantRef tenantId, LedgerId ledgerId) {
+                return Uni.createFrom().item(accounts.values().stream()
+                        .filter(a -> a.tenantId().equals(tenantId) && a.ledgerId().equals(ledgerId)).toList());
+            }
             @Override public Uni<Optional<Account>> findById(AccountId id) { return Uni.createFrom().item(Optional.ofNullable(accounts.get(id))); }
             @Override public Uni<Optional<Account>> findByAccountNumber(String num) { return Uni.createFrom().item(accounts.values().stream().filter(a -> a.getAccountNumber().equals(num)).findFirst()); }
             @Override public Uni<List<Account>> findAll() { return Uni.createFrom().item(new ArrayList<>(accounts.values())); }
@@ -73,6 +86,17 @@ class CqrsAndOutboxTest {
         };
 
         periodRepo = new FiscalPeriodRepository() {
+            @Override public Uni<Optional<FiscalPeriod>> findById(TenantRef tenantId, LedgerId ledgerId, FiscalPeriodId id) {
+                return Uni.createFrom().item(Optional.empty());
+            }
+            @Override public Uni<Optional<FiscalPeriod>> findActivePeriod(TenantRef tenantId, LedgerId ledgerId, LocalDate date) {
+                if (!tenant.equals(tenantId) || !ledger.equals(ledgerId)) return Uni.createFrom().item(Optional.empty());
+                return Uni.createFrom().item(Optional.of(new FiscalPeriod(FiscalPeriodId.generate(), tenant, ledger, 1,
+                        "2026-01", LocalDate.now().minusDays(1), LocalDate.now().plusDays(20))));
+            }
+            @Override public Uni<List<FiscalPeriod>> findAll(TenantRef tenantId, LedgerId ledgerId) {
+                return Uni.createFrom().item(Collections.emptyList());
+            }
             @Override public Uni<Optional<FiscalPeriod>> findById(FiscalPeriodId id) { return Uni.createFrom().item(Optional.empty()); }
             @Override public Uni<Optional<FiscalPeriod>> findActivePeriod(LocalDate date) {
                 return Uni.createFrom().item(Optional.of(new FiscalPeriod(FiscalPeriodId.generate(), 1, "2026-01", LocalDate.now().minusDays(1), LocalDate.now().plusDays(20))));
@@ -133,6 +157,8 @@ class CqrsAndOutboxTest {
         accounts.put(revId, rev);
 
         PostJournalEntryCommand cmd = PostJournalEntryCommand.builder()
+                .tenantId(tenant)
+                .ledgerId(ledger)
                 .description("Service Income")
                 .referenceNumber("INV-999")
                 .lines(List.of(

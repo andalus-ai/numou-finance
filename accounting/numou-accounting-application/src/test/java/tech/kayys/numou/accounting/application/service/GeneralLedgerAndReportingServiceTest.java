@@ -109,6 +109,30 @@ class GeneralLedgerAndReportingServiceTest {
 
         fiscalPeriodRepository = new FiscalPeriodRepository() {
             @Override
+            public Uni<Optional<FiscalPeriod>> findById(
+                    tech.kayys.numou.accounting.domain.multitenancy.TenantRef tenantId,
+                    tech.kayys.numou.accounting.domain.ledger.LedgerId ledgerId,
+                    FiscalPeriodId id) {
+                return Uni.createFrom().item(Optional.ofNullable(periodStore.get(id))
+                        .filter(p -> p.getTenantId().equals(tenantId) && p.getLedgerId().equals(ledgerId)));
+            }
+            @Override
+            public Uni<Optional<FiscalPeriod>> findActivePeriod(
+                    tech.kayys.numou.accounting.domain.multitenancy.TenantRef tenantId,
+                    tech.kayys.numou.accounting.domain.ledger.LedgerId ledgerId,
+                    LocalDate date) {
+                return Uni.createFrom().item(periodStore.values().stream()
+                        .filter(p -> p.getTenantId().equals(tenantId) && p.getLedgerId().equals(ledgerId))
+                        .filter(p -> p.contains(date)).findFirst());
+            }
+            @Override
+            public Uni<List<FiscalPeriod>> findAll(
+                    tech.kayys.numou.accounting.domain.multitenancy.TenantRef tenantId,
+                    tech.kayys.numou.accounting.domain.ledger.LedgerId ledgerId) {
+                return Uni.createFrom().item(periodStore.values().stream()
+                        .filter(p -> p.getTenantId().equals(tenantId) && p.getLedgerId().equals(ledgerId)).toList());
+            }
+            @Override
             public Uni<Optional<FiscalPeriod>> findById(FiscalPeriodId id) {
                 return Uni.createFrom().item(Optional.ofNullable(periodStore.get(id)));
             }

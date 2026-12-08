@@ -19,6 +19,9 @@ public final class ZakatEngine {
      */
     public BigDecimal calculateNisabThreshold(BigDecimal goldPricePerGram) {
         Objects.requireNonNull(goldPricePerGram, "goldPricePerGram must not be null");
+        if (goldPricePerGram.signum() <= 0) {
+            throw new IllegalArgumentException("goldPricePerGram must be positive");
+        }
         return GOLD_NISAB_GRAMS.multiply(goldPricePerGram).setScale(2, RoundingMode.HALF_UP);
     }
 

@@ -2,7 +2,7 @@ package tech.kayys.numou.accounting.application.islamic;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import tech.kayys.numou.accounting.domain.islamic.IslamicContractType;
+import tech.kayys.numou.accounting.domain.islamic.ShariaContractType;
 import tech.kayys.numou.accounting.domain.islamic.SukukCertificate;
 import tech.kayys.numou.accounting.domain.islamic.ZakatCalculation;
 
@@ -46,18 +46,18 @@ class ZakatEngineTest {
 
         ZakatCalculation calc = islamicService.assessCorporateZakat(currentAssets, currentLiab, goldPrice, false);
         assertFalse(calc.nisabMet());
-        assertEquals(BigDecimal.ZERO, calc.zakatPayable());
+        assertEquals(0, BigDecimal.ZERO.compareTo(calc.zakatPayable()));
     }
 
     @Test
     void testSukukRegistration() {
         SukukCertificate cert = islamicService.registerSukuk(
-                "SK-01", "Green Solar Sukuk", IslamicContractType.IJARA,
+                "SK-01", "Green Solar Sukuk", ShariaContractType.IJARAH,
                 "SOLAR_PARK_01", new BigDecimal("5000000.00"), new BigDecimal("0.065"), LocalDate.of(2030, 1, 1)
         );
 
         assertEquals("SK-01", cert.certificateId());
-        assertEquals(IslamicContractType.IJARA, cert.contractType());
+        assertEquals(ShariaContractType.IJARAH, cert.contractType());
         assertTrue(islamicService.findSukuk("SK-01").isPresent());
     }
 }

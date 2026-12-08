@@ -54,5 +54,17 @@ jobs:
       - name: Build and install Core Foundation contracts
         run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/foundation/pom.xml install
 
+      # Document owns document identity and immutable version contracts.
+      # Finance consumes only its public domain artifact, not its adapters/storage.
+      - name: Checkout Numou Document domain contract
+        uses: actions/checkout@v4
+        with:
+          repository: andalus-ai/numou-document
+          ref: a0603e892b2722dc2f7b74a5339ccd53802ddcb7
+          path: numou-document
+
+      - name: Build and install Numou Document domain contract
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-document/document/pom.xml -pl numou-document -am install
+
       - name: Verify Finance reactor
         run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false verify
