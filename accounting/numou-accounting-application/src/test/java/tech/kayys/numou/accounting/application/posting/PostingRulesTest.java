@@ -14,7 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class PostingRulesTest {
     @Test
     void supplier_invoice_posts_expense_and_tax_debit_against_payable_credit() {
-        var invoice = new VendorInvoice(new VendorInvoiceId("V-1"), new VendorId("SUP-1"),
+        var invoice = new VendorInvoice(new VendorInvoiceId("V-1"),
+                new VendorInvoiceScope("tenant-1", "company-1", "ledger-1", "period-1"), new VendorId("SUP-1"),
                 "BILL-1", "USD", List.of(new VendorInvoiceLine("6100", "Services",
                         new BigDecimal("100"), new BigDecimal("11"))));
         invoice.post("2100", "2200");
