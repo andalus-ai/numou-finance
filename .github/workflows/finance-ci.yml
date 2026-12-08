@@ -30,7 +30,7 @@ jobs:
 
       # Core owns the shared parent, framework metadata and Foundation sources.
       # Finance consumes the published Foundation contracts, so CI bootstraps
-      # only that bounded Core reactor rather than building all of Core.
+      # only the bounded Core reactors required by Finance, not all of Core.
       - name: Checkout Numou Core build metadata
         uses: actions/checkout@v4
         with:
@@ -53,6 +53,12 @@ jobs:
 
       - name: Build and install Core Foundation contracts
         run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/foundation/pom.xml install
+
+      # Aggregate Kernel is framework-light and depends only on the Foundation
+      # contracts above. Build just this module and its Maven aggregator; keep
+      # Aggregate Persistence out until Reliability/Observability are bootstrapped.
+      - name: Build and install Core Aggregate Kernel contract
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/aggregate/pom.xml -pl aggregate-kernel -am install
 
       # Document owns document identity and immutable version contracts.
       # Finance consumes only its public domain artifact, not its adapters/storage.
