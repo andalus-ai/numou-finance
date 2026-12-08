@@ -8,7 +8,7 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import tech.kayys.numou.accounting.application.islamic.IslamicFinanceService;
-import tech.kayys.numou.accounting.domain.islamic.IslamicContractType;
+import tech.kayys.numou.accounting.domain.islamic.ShariaContractType;
 import tech.kayys.numou.accounting.domain.islamic.SukukCertificate;
 import tech.kayys.numou.accounting.domain.islamic.ZakatCalculation;
 
@@ -24,9 +24,8 @@ public class IslamicFinanceResource {
     @Inject
     IslamicFinanceService islamicService;
 
-    
-public record AssessZakatRequest(BigDecimal currentAssets, BigDecimal currentLiabilities, BigDecimal goldPricePerGram, boolean isSolarYear) {}
-    public record RegisterSukukRequest(String certificateId, String name, IslamicContractType contractType, String underlyingAssetReference, BigDecimal faceValue, BigDecimal profitSharingRatio, LocalDate maturityDate) {}
+    public record AssessZakatRequest(BigDecimal currentAssets, BigDecimal currentLiabilities, BigDecimal goldPricePerGram, boolean isSolarYear) {}
+    public record RegisterSukukRequest(String certificateId, String name, ShariaContractType contractType, String underlyingAssetReference, BigDecimal faceValue, BigDecimal profitSharingRatio, LocalDate maturityDate) {}
 
     @POST
     @Path("/zakat/assess")
@@ -56,10 +55,8 @@ public record AssessZakatRequest(BigDecimal currentAssets, BigDecimal currentLia
     @Path("/sukuk/{id}")
     @Operation(summary = "Get Sukuk certificate details")
     public Uni<Response> getSukuk(@PathParam("id") String id) {
-        return Uni.createFrom().item(() -> {
-            return islamicService.findSukuk(id)
-                    .map(s -> Response.ok(s).build())
-                    .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build());
-        });
+        return Uni.createFrom().item(() -> islamicService.findSukuk(id)
+                .map(s -> Response.ok(s).build())
+                .orElseGet(() -> Response.status(Response.Status.NOT_FOUND).build()));
     }
 }

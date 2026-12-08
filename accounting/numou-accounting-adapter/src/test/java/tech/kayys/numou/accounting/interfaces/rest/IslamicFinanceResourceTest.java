@@ -5,7 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.accounting.application.islamic.IslamicFinanceService;
 import tech.kayys.numou.accounting.application.islamic.ZakatEngine;
-import tech.kayys.numou.accounting.domain.islamic.IslamicContractType;
+import tech.kayys.numou.accounting.domain.islamic.ShariaContractType;
 import tech.kayys.numou.accounting.domain.islamic.SukukCertificate;
 import tech.kayys.numou.accounting.domain.islamic.ZakatCalculation;
 
@@ -36,9 +36,8 @@ class IslamicFinanceResourceTest {
         assertEquals(new BigDecimal("400000.00"), calc.zakatBase());
         assertEquals(new BigDecimal("10000.00"), calc.zakatPayable());
 
-        // Sukuk registration
         var sukukReq = new IslamicFinanceResource.RegisterSukukRequest(
-                "SK-AIRPORT-01", "Airport Expansion Sukuk", IslamicContractType.IJARA,
+                "SK-AIRPORT-01", "Airport Expansion Sukuk", ShariaContractType.IJARAH,
                 "AIRPORT_TERMINAL_2", new BigDecimal("10000000.00"), new BigDecimal("0.07"), LocalDate.of(2035, 12, 31)
         );
         Response sukukResp = resource.registerSukuk(sukukReq).await().indefinitely();
