@@ -3,12 +3,18 @@ package tech.kayys.numou.accounting.interfaces.rest;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tech.kayys.numou.accounting.application.ap.ApInvoiceAuthorizationPort;
+import tech.kayys.numou.accounting.application.ap.ApInvoiceOperation;
 import tech.kayys.numou.accounting.application.ap.ApInvoiceService;
-import tech.kayys.numou.accounting.payables.infrastructure.InMemoryVendorInvoiceRepository;
+import tech.kayys.numou.accounting.application.ap.ApRequestContext;
+import tech.kayys.numou.accounting.application.ap.ApRequestContextProvider;
 import tech.kayys.numou.accounting.domain.ap.VendorInvoice;
+import tech.kayys.numou.accounting.domain.ap.VendorInvoiceScope;
+import tech.kayys.numou.accounting.payables.infrastructure.InMemoryVendorInvoiceRepository;
 import tech.kayys.numou.accounting.interfaces.rest.dto.RegisterVendorInvoiceRequest;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -16,33 +22,67 @@ import static org.junit.jupiter.api.Assertions.*;
 class AccountsPayableResourceTest {
 
     private AccountsPayableResource resource;
-    private InMemoryVendorInvoiceRepository repo;
+    private List<ApInvoiceOperation> authorizedOperations;
+    private List<VendorInvoiceScope> authorizedScopes;
 
     @BeforeEach
     void setUp() {
-        repo = new InMemoryVendorInvoiceRepository();
-        ApInvoiceService apService = new ApInvoiceService(repo);
+        var repo = new InMemoryVendorInvoiceRepository();
+        authorizedOperations = new ArrayList<>();
+        authorizedScopes = new ArrayList<>();
+
+        ApRequestContextProvider contextProvider =
+                () -> new ApRequestContext("tenant-1", "actor-1");
+        ApInvoiceAuthorizationPort authorization = (actor, scope, operation) -> {
+            assertEquals("tenant-1", actor.tenantId());
+            assertEquals("actor-1", actor.actorId());
+            authorizedScopes.add(scope);
+            authorizedOperations.add(operation);
+        };
+
         resource = new AccountsPayableResource();
-        resource.apService = apService;
-        resource.vendorRepo = repo;
+        resource.apService = new ApInvoiceService(repo, contextProvider, authorization);
     }
 
     @Test
-    void testRegisterAndPostVendorInvoice() {
+    void testRegisterAndPostVendorInvoiceWithinTrustedTenantContext() {
         var line = new RegisterVendorInvoiceRequest.InvoiceLineDto(
-                "L1", "6000", "Office Supplies", BigDecimal.valueOf(100), BigDecimal.valueOf(11));
+                "L1", "6000", "Office Supplies",
+                new BigDecimal("100.00"), new BigDecimal("11.00"));
         var req = new RegisterVendorInvoiceRequest(
-                "INV-V01", "VEND-01", "PO-99", "USD", List.of(line));
+                "INV-V01", "COMPANY-01", "LEDGER-01", "PERIOD-2026-12",
+                "VEND-01", "SUPPLIER-REF-01", "USD", List.of(line));
 
-        Response resp = resource.register(req).await().indefinitely();
-        assertEquals(201, resp.getStatus());
-        VendorInvoice inv = (VendorInvoice) resp.getEntity();
-        assertEquals("INV-V01", inv.id().value());
+        Response response = resource.register(req).await().indefinitely();
+        assertEquals(201, response.getStatus());
+        VendorInvoice registered = (VendorInvoice) response.getEntity();
+        assertEquals("INV-V01", registered.id().value());
+        assertEquals("tenant-1", registered.scope().tenantId());
+        assertEquals("COMPANY-01", registered.scope().companyId());
+        assertEquals("LEDGER-01", registered.scope().ledgerId());
+        assertEquals("PERIOD-2026-12", registered.scope().periodId());
 
-        Response postResp = resource.post("INV-V01", "2000", "1150").await().indefinitely();
-        assertEquals(200, postResp.getStatus());
+        Response postResponse = resource.post("INV-V01", "2000", "2150").await().indefinitely();
+        assertEquals(200, postResponse.getStatus());
+        VendorInvoice posted = (VendorInvoice) postResponse.getEntity();
+        assertEquals("POSTED", posted.status().name());
 
-        Response getResp = resource.getById("INV-V01").await().indefinitely();
-        assertEquals(200, getResp.getStatus());
+        Response getResponse = resource.getById("INV-V01").await().indefinitely();
+        assertEquals(200, getResponse.getStatus());
+        VendorInvoice fetched = (VendorInvoice) getResponse.getEntity();
+        assertEquals("INV-V01", fetched.id().value());
+        assertEquals("POSTED", fetched.status().name());
+
+        assertEquals(List.of(
+                ApInvoiceOperation.REGISTER,
+                ApInvoiceOperation.POST,
+                ApInvoiceOperation.READ
+        ), authorizedOperations);
+        assertEquals(3, authorizedScopes.size());
+        assertTrue(authorizedScopes.stream().allMatch(scope ->
+                "tenant-1".equals(scope.tenantId())
+                        && "COMPANY-01".equals(scope.companyId())
+                        && "LEDGER-01".equals(scope.ledgerId())
+                        && "PERIOD-2026-12".equals(scope.periodId())));
     }
 }
