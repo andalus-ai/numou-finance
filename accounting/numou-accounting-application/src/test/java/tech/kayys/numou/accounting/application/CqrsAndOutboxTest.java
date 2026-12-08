@@ -157,6 +157,8 @@ class CqrsAndOutboxTest {
         accounts.put(revId, rev);
 
         PostJournalEntryCommand cmd = PostJournalEntryCommand.builder()
+                .tenantId(tenant)
+                .ledgerId(ledger)
                 .description("Service Income")
                 .referenceNumber("INV-999")
                 .lines(List.of(
