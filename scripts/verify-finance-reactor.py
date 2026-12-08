@@ -38,6 +38,7 @@ def main() -> int:
     errors: list[str] = []
     visited: set[Path] = set()
     coordinates: dict[tuple[str, str], Path] = {}
+    declared_internal_group_dependencies: set[tuple[str, str]] = set()
     queue = [ROOT / "pom.xml"]
 
     while queue:
@@ -55,6 +56,19 @@ def main() -> int:
         except ValueError as exc:
             errors.append(str(exc))
             continue
+
+        # Record direct dependencies from this active reactor module. Any
+        # tech.kayys.numou coordinate not produced by Finance is an external
+        # capability/Core artifact and must be supplied by the build pipeline.
+        dependencies = project.find("m:dependencies", NS)
+        if dependencies is not None:
+            for dependency in dependencies.findall("m:dependency", NS):
+                dependency_group = child_text(dependency, "groupId")
+                dependency_artifact = child_text(dependency, "artifactId")
+                if dependency_group == "tech.kayys.numou" and dependency_artifact:
+                    declared_internal_group_dependencies.add(
+                        (dependency_group, dependency_artifact)
+                    )
 
         group_id = parent_group(project)
         artifact_id = child_text(project, "artifactId")
@@ -145,10 +159,20 @@ def main() -> int:
             print(f" - {error}")
         return 1
 
+    external_dependencies = sorted(
+        declared_internal_group_dependencies - set(coordinates),
+        key=lambda item: item[1],
+    )
     print(
         f"Finance Maven audit passed: {len(visited)} reactor POMs, "
         f"{len(coordinates)} packaged coordinates, BOM references resolved."
     )
+    if external_dependencies:
+        print("External tech.kayys.numou dependencies (must be bootstrapped or published):")
+        for group, artifact in external_dependencies:
+            print(f" - {group}:{artifact}")
+    else:
+        print("No external tech.kayys.numou dependencies declared by active Finance modules.")
     return 0
 
 
