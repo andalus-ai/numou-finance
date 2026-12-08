@@ -46,7 +46,7 @@ class ZakatEngineTest {
 
         ZakatCalculation calc = islamicService.assessCorporateZakat(currentAssets, currentLiab, goldPrice, false);
         assertFalse(calc.nisabMet());
-        assertEquals(BigDecimal.ZERO, calc.zakatPayable());
+        assertEquals(0, BigDecimal.ZERO.compareTo(calc.zakatPayable()));
     }
 
     @Test
