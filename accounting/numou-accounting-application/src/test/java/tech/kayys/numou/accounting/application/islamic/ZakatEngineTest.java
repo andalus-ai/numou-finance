@@ -57,7 +57,7 @@ class ZakatEngineTest {
         );
 
         assertEquals("SK-01", cert.certificateId());
-        assertEquals(IslamicContractType.IJARA, cert.contractType());
+        assertEquals(ShariaContractType.IJARAH, cert.contractType());
         assertTrue(islamicService.findSukuk("SK-01").isPresent());
     }
 }
