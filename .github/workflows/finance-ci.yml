@@ -54,11 +54,26 @@ jobs:
       - name: Build and install Core Foundation contracts
         run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/foundation/pom.xml install
 
-      # Aggregate Kernel is framework-light and depends only on the Foundation
-      # contracts above. Build just this module and its Maven aggregator; keep
-      # Aggregate Persistence out until Reliability/Observability are bootstrapped.
+      # Aggregate Kernel is framework-light and depends only on Foundation.
       - name: Build and install Core Aggregate Kernel contract
         run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/aggregate/pom.xml -pl aggregate-kernel -am install
+
+      # Aggregate Persistence's required public dependencies:
+      # event-domain/event-spi, observability-api and Reliability contracts/adapters.
+      # Select only Event SPI and Observability API; do not build unrelated broker/exporter adapters.
+      - name: Build and install Core Event SPI contract
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/event/pom.xml -pl event-spi -am install
+
+      - name: Build and install Core Observability API contract
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/observability/pom.xml -pl observability-api -am install
+
+      # Reliability Adapter is required by Aggregate Persistence. Its reactor
+      # also builds the API, SPI and application contracts in dependency order.
+      - name: Build and install Core Reliability contracts and adapter
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/reliability/pom.xml install
+
+      - name: Build and install Core Aggregate Persistence contract
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/aggregate/pom.xml -pl aggregate-persistence -am install
 
       # Document owns document identity and immutable version contracts.
       # Finance consumes only its public domain artifact, not its adapters/storage.
