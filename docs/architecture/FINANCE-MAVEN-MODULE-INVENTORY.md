@@ -9,8 +9,8 @@ The repository contains 79 Maven POM files:
 
 - 1 root aggregator.
 - 13 nested aggregators / BOM POMs.
-- 62 packaged Finance modules included in the root reactor.
-- 3 intentionally parked legacy modules.
+- 61 packaged Finance modules included in the root reactor.
+- 4 intentionally parked modules.
 
 The M2 audit script repeats this check in CI. It validates every declared module path, checks relative parent paths, detects duplicate packaged coordinates, verifies that same-release Finance BOM entries resolve to reactor artifacts, and rejects unexpected orphan POMs.
 
@@ -27,7 +27,7 @@ The M2 audit script repeats this check in CI. It validates every declared module
 | Subscription | `subscription/` | Subscription core |
 | Treasury and currency | `common/` | Treasury domain/application/adapter and finance currency |
 
-The Finance BOM manages the 62 packaged modules currently included in the reactor. This does not imply every artifact is a stable public API; consumers should prefer capability contracts and documented integration surfaces over implementation adapters.
+The Finance BOM manages the 61 packaged modules currently included in the reactor. This does not imply every artifact is a stable public API; consumers should prefer capability contracts and documented integration surfaces over implementation adapters.
 
 ## Parked modules
 
@@ -38,8 +38,9 @@ These POMs remain in source for migration work but are intentionally excluded fr
 | `common/numou-finance-reporting` | Imports legacy `tech.kayys.billing.domain` types that do not match the current Billing domain API |
 | `payment/numou-payment-fnb` | Imports legacy payment model, tenant and transaction APIs; its Java 25 compiler properties also exceed the JDK 21 repository baseline |
 | `payment/numou-payment-util` | Imports legacy payment model, tenant and transaction APIs; its Java 25 compiler properties also exceed the JDK 21 repository baseline |
+| `accounting/numou-accounting-local-integrations` | Depends on unpublished Project, Budget and Inventory application/adapter artifacts; retained as opt-in composition source until stable public contracts are available |
 
-Do not add a parked module back to the reactor or BOM until its source imports, compiler baseline, tests and public contracts are migrated.
+Do not add a parked module back to the reactor or BOM until its source imports, compiler baseline, tests and public contracts are migrated. For local cross-capability composition, publish and consume stable Project, Budget and Inventory contracts/adapters first; do not make their availability a mandatory Finance build input.
 
 ## Extraction gaps
 
