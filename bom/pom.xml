@@ -62,11 +62,6 @@
             </dependency>
             <dependency>
                 <groupId>tech.kayys.numou</groupId>
-                <artifactId>numou-accounting-local-integrations</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tech.kayys.numou</groupId>
                 <artifactId>numou-accounting-islamic</artifactId>
                 <version>${project.version}</version>
             </dependency>
