@@ -69,7 +69,8 @@ class PostgresAccountRepositoryTest {
                 .await().indefinitely().orElseThrow();
         assertEquals("1000", loaded.getAccountNumber());
         assertEquals("Operating cash", loaded.getDescription());
-        assertEquals(new BigDecimal("125.50"), loaded.getCurrentBalance().amount());
+        assertEquals(0, new BigDecimal("125.50").compareTo(loaded.getCurrentBalance().amount()),
+                "persisted monetary value must be numerically equal regardless of database scale");
         assertEquals("IDR", loaded.getCurrentBalance().currency().code());
         assertFalse(loaded.isShariaCompliant());
         assertEquals(tenant, loaded.tenantId());
