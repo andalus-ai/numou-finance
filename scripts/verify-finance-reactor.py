@@ -126,7 +126,9 @@ def main() -> int:
         "payment/numou-payment-fnb/pom.xml":
             "legacy payment model, tenant and transaction API imports; Java 25 properties also exceed the JDK 21 repository baseline",
         "payment/numou-payment-util/pom.xml":
-            "legacy payment model, tenant and transaction API imports; Java 25 properties also exceed the JDK 21 repository baseline"
+            "legacy payment model, tenant and transaction API imports; Java 25 properties also exceed the JDK 21 repository baseline",
+        "accounting/numou-accounting-local-integrations/pom.xml":
+            "depends on unpublished Project, Budget and Inventory application/adapter artifacts; retained as opt-in composition source until stable public contracts are available"
     }
     for candidate in ROOT.rglob("pom.xml"):
         if ".git" in candidate.parts or candidate.resolve() in visited:
