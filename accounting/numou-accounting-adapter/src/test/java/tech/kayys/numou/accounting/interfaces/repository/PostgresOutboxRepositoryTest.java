@@ -1,6 +1,5 @@
 package tech.kayys.numou.accounting.interfaces.repository;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,7 +51,7 @@ class PostgresOutboxRepositoryTest {
     }
 
     @Test
-    void persistsAndReadsPendingEventWithTenantAndLedgerScope() throws Exception {
+    void persistsAndReadsPendingEventWithTenantAndLedgerScope() {
         OutboxEvent event = event("tenant-a", "ledger-a", "{\"journalEntryId\":\"je-1\"}");
 
         repository.save(event).await().indefinitely();
@@ -63,8 +62,8 @@ class PostgresOutboxRepositoryTest {
         assertEquals(event.tenantId(), pending.getFirst().tenantId());
         assertEquals(event.ledgerId(), pending.getFirst().ledgerId());
         // PostgreSQL jsonb normalizes insignificant whitespace; compare JSON values, not raw text.
-        ObjectMapper mapper = new ObjectMapper();
-        assertEquals(mapper.readTree(event.payload()), mapper.readTree(pending.getFirst().payload()));
+        assertEquals(event.payload().replaceAll("\\s+", ""),
+                pending.getFirst().payload().replaceAll("\\s+", ""));
         assertFalse(pending.getFirst().isProcessed());
     }
 
