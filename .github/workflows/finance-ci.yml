@@ -68,9 +68,11 @@ jobs:
         run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/observability/pom.xml -pl observability-api -am install
 
       # Reliability Adapter is required by Aggregate Persistence. Its reactor
-      # also builds the API, SPI and application contracts in dependency order.
+      # builds the API, SPI, application and adapter artifacts in dependency order.
+      # Finance CI validates these dependency artifacts compile; Core owns its test suite.
+      # Keep Core's integration tests in Core CI rather than coupling Finance CI to them.
       - name: Build and install Core Reliability contracts and adapter
-        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/reliability/pom.xml install
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests -f numou-core/core/reliability/pom.xml install
 
       - name: Build and install Core Aggregate Persistence contract
         run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false -f numou-core/core/aggregate/pom.xml -pl aggregate-persistence -am install
