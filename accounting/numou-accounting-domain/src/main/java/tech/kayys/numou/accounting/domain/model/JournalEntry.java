@@ -227,6 +227,44 @@ public final class JournalEntry extends AbstractAggregateRoot<JournalEntryId> im
         return reversal;
     }
 
+    /**
+     * Restores a journal aggregate from durable storage without replaying domain events.
+     * Persistence adapters must load the complete line collection before returning it.
+     */
+    public static JournalEntry reconstitute(
+            JournalEntryId id,
+            TenantRef tenantId,
+            LedgerId ledgerId,
+            String entryNumber,
+            Instant entryDate,
+            String description,
+            EntryStatus status,
+            ShariaContractType shariaContractType,
+            String createdBy,
+            String submittedBy,
+            String approvedBy,
+            String postedBy,
+            JournalEntryId reversalOfEntryId,
+            Instant reversalDate,
+            String reversedBy,
+            List<JournalLine> lines
+    ) {
+        JournalEntry entry = new JournalEntry(id, tenantId, ledgerId, entryNumber, entryDate, description);
+        entry.status = Objects.requireNonNull(status, "status");
+        entry.shariaContractType = shariaContractType == null ? ShariaContractType.NONE : shariaContractType;
+        entry.createdBy = createdBy;
+        entry.submittedBy = submittedBy;
+        entry.approvedBy = approvedBy;
+        entry.postedBy = postedBy;
+        entry.reversalOfEntryId = reversalOfEntryId;
+        entry.reversalDate = reversalDate;
+        entry.reversedBy = reversedBy;
+        if (lines != null) {
+            entry.lines.addAll(lines);
+        }
+        return entry;
+    }
+
     public String getEntryNumber() { return entryNumber; }
     public Instant getEntryDate() { return entryDate; }
     public String getDescription() { return description; }
