@@ -62,8 +62,8 @@ class PostgresOutboxRepositoryTest {
         assertEquals(event.tenantId(), pending.getFirst().tenantId());
         assertEquals(event.ledgerId(), pending.getFirst().ledgerId());
         // PostgreSQL jsonb normalizes insignificant whitespace; compare JSON values, not raw text.
-        assertEquals(event.payload().replaceAll("\\\\s+", ""),
-                pending.getFirst().payload().replaceAll("\\\\s+", ""));
+        assertEquals(event.payload().replaceAll("\\s+", ""),
+                pending.getFirst().payload().replaceAll("\\s+", ""));
         assertFalse(pending.getFirst().isProcessed());
     }
 
