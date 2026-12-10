@@ -114,6 +114,28 @@ class PostgresJournalEntryRepositoryTest {
         assertThrows(RuntimeException.class, () -> repository.save(loaded).await().indefinitely());
     }
 
+    @Test
+    void marksPostedEntryReversedWithoutReplacingItsPostedLines() {
+        TenantRef tenant = TenantRef.of("tenant-a");
+        LedgerId ledger = LedgerId.of("primary");
+        JournalEntry entry = draft(tenant, ledger);
+        repository.save(entry).await().indefinitely();
+        entry.post("poster-1");
+        repository.save(entry).await().indefinitely();
+
+        JournalEntryId reversalId = JournalEntryId.generate();
+        entry.markReversed(reversalId, Instant.parse("2026-12-10T01:00:00Z"), "reversal-actor");
+        repository.save(entry).await().indefinitely();
+
+        JournalEntry loaded = repository.findById(tenant, ledger, entry.id())
+                .await().indefinitely().orElseThrow();
+        assertEquals(JournalEntry.EntryStatus.REVERSED, loaded.getStatus());
+        assertEquals(reversalId, loaded.getReversalOfEntryId());
+        assertEquals("reversal-actor", loaded.getReversedBy());
+        assertEquals(2, loaded.getLines().size());
+        assertEquals(new BigDecimal("125.50"), loaded.getLines().getFirst().debit().amount());
+    }
+
     private static JournalEntry draft(TenantRef tenant, LedgerId ledger) {
         JournalEntry entry = new JournalEntry(JournalEntryId.generate(), tenant, ledger,
                 "JE-" + UUID.randomUUID(), Instant.parse("2026-12-10T00:00:00Z"), "Integration test journal");
