@@ -74,6 +74,21 @@ public final class PostgresJournalEntryRepository implements JournalEntryReposit
               AND journal_entry.status = 'DRAFT'
             """;
 
+    private static final String UPDATE_REVERSAL = """
+            UPDATE accounting.journal_entry
+               SET status = 'REVERSED',
+                   reversal_of_entry_id = ?,
+                   reversal_date = ?,
+                   reversed_by = ?
+             WHERE id = ? AND tenant_id = ? AND ledger_id = ? AND status = 'POSTED'
+            """;
+
+    private static final String SELECT_STATUS_FOR_UPDATE = """
+            SELECT status FROM accounting.journal_entry
+             WHERE id = ? AND tenant_id = ? AND ledger_id = ?
+             FOR UPDATE
+            """;
+
     private static final String INSERT_LINE = """
             INSERT INTO accounting.journal_line
                 (journal_id, tenant_id, ledger_id, account_id, debit_amount, credit_amount,
@@ -140,19 +155,26 @@ public final class PostgresJournalEntryRepository implements JournalEntryReposit
                 boolean previousAutoCommit = connection.getAutoCommit();
                 connection.setAutoCommit(false);
                 try {
-                    int affected = writeHeader(connection, entry);
-                    if (affected != 1) {
-                        throw new IllegalStateException(
-                                "Journal entry ID is owned by another scope or the entry is immutable: " + entry.id());
+                    String existingStatus = findStatusForUpdate(connection, entry);
+                    if ("POSTED".equals(existingStatus) && entry.getStatus() == JournalEntry.EntryStatus.REVERSED) {
+                        updateReversal(connection, entry);
+                    } else {
+                        int affected = writeHeader(connection, entry);
+                        if (affected != 1) {
+                            throw new IllegalStateException(
+                                    "Journal entry ID is owned by another scope or the entry is immutable: " + entry.id());
+                        }
+                        if (existingStatus == null || "DRAFT".equals(existingStatus)) {
+                            try (PreparedStatement delete = connection.prepareStatement(
+                                    "DELETE FROM accounting.journal_line WHERE tenant_id = ? AND ledger_id = ? AND journal_id = ?")) {
+                                delete.setString(1, entry.tenantId().value());
+                                delete.setString(2, entry.ledgerId().value());
+                                delete.setString(3, entry.id().value().toString());
+                                delete.executeUpdate();
+                            }
+                            writeLines(connection, entry);
+                        }
                     }
-                    try (PreparedStatement delete = connection.prepareStatement(
-                            "DELETE FROM accounting.journal_line WHERE tenant_id = ? AND ledger_id = ? AND journal_id = ?")) {
-                        delete.setString(1, entry.tenantId().value());
-                        delete.setString(2, entry.ledgerId().value());
-                        delete.setString(3, entry.id().value().toString());
-                        delete.executeUpdate();
-                    }
-                    writeLines(connection, entry);
                     connection.commit();
                     return (Void) null;
                 } catch (Exception exception) {
