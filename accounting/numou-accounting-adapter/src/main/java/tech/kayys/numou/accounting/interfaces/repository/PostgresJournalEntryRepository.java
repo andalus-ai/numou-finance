@@ -311,6 +311,36 @@ public final class PostgresJournalEntryRepository implements JournalEntryReposit
         }
     }
 
+    private static String findStatusForUpdate(Connection connection, JournalEntry entry) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(SELECT_STATUS_FOR_UPDATE)) {
+            statement.setString(1, entry.id().value().toString());
+            statement.setString(2, entry.tenantId().value());
+            statement.setString(3, entry.ledgerId().value());
+            try (ResultSet row = statement.executeQuery()) {
+                return row.next() ? row.getString("status") : null;
+            }
+        }
+    }
+
+    private static void updateReversal(Connection connection, JournalEntry entry) throws SQLException {
+        if (entry.getReversalOfEntryId() == null || entry.getReversalDate() == null
+                || entry.getReversedBy() == null || entry.getReversedBy().isBlank()) {
+            throw new IllegalStateException("A reversed journal entry requires reversal reference, date and actor");
+        }
+        try (PreparedStatement statement = connection.prepareStatement(UPDATE_REVERSAL)) {
+            statement.setString(1, entry.getReversalOfEntryId().value().toString());
+            statement.setTimestamp(2, Timestamp.from(entry.getReversalDate()));
+            statement.setString(3, entry.getReversedBy());
+            statement.setString(4, entry.id().value().toString());
+            statement.setString(5, entry.tenantId().value());
+            statement.setString(6, entry.ledgerId().value());
+            if (statement.executeUpdate() != 1) {
+                throw new IllegalStateException("Posted journal entry could not be transitioned to reversed: "
+                        + entry.id());
+            }
+        }
+    }
+
     private static void requireScope(TenantRef tenant, LedgerId ledger) {
         Objects.requireNonNull(tenant, "tenantId is required");
         Objects.requireNonNull(ledger, "ledgerId is required");
