@@ -120,9 +120,12 @@ class PostgresFiscalPeriodRepositoryTest {
         period.lock();
         repository.save(period).await().indefinitely();
         repository.save(period).await().indefinitely();
-        period.reopen();
+        FiscalPeriod attemptedReopen = FiscalPeriod.reconstitute(period.id(), period.getTenantId(),
+                period.getLedgerId(), period.getPeriodNumber(), period.getPeriodName(),
+                period.getStartDate(), period.getEndDate(), FiscalPeriod.PeriodStatus.OPEN);
 
-        assertThrows(RuntimeException.class, () -> repository.save(period).await().indefinitely());
+        assertThrows(RuntimeException.class,
+                () -> repository.save(attemptedReopen).await().indefinitely());
         FiscalPeriod loaded = repository.findById(period.getTenantId(), period.getLedgerId(), period.id())
                 .await().indefinitely().orElseThrow();
         assertEquals(FiscalPeriod.PeriodStatus.LOCKED, loaded.getStatus());
