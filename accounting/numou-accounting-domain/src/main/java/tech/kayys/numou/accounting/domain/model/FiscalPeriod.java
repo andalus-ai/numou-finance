@@ -35,6 +35,16 @@ public final class FiscalPeriod extends AbstractAggregateRoot<FiscalPeriodId> {
         this.status = PeriodStatus.OPEN;
     }
 
+    /** Rehydrates a persisted fiscal period without replaying lifecycle commands. */
+    public static FiscalPeriod reconstitute(
+            FiscalPeriodId id, TenantRef tenantId, LedgerId ledgerId, int periodNumber,
+            String periodName, LocalDate startDate, LocalDate endDate, PeriodStatus status) {
+        FiscalPeriod period = new FiscalPeriod(id, tenantId, ledgerId, periodNumber,
+                periodName, startDate, endDate);
+        period.status = Objects.requireNonNull(status, "status");
+        return period;
+    }
+
     /** Transitional compatibility constructor; new periods must provide explicit ownership. */
     @Deprecated(forRemoval = false)
     public FiscalPeriod(FiscalPeriodId id, int periodNumber, String periodName, LocalDate startDate, LocalDate endDate) {
