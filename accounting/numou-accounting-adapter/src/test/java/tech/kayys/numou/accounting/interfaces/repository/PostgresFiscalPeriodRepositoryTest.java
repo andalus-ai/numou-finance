@@ -119,6 +119,7 @@ class PostgresFiscalPeriodRepositoryTest {
         repository.save(period).await().indefinitely();
         period.lock();
         repository.save(period).await().indefinitely();
+        repository.save(period).await().indefinitely();
         period.reopen();
 
         assertThrows(RuntimeException.class, () -> repository.save(period).await().indefinitely());
