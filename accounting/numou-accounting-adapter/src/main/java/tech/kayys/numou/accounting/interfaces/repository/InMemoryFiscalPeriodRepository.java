@@ -2,6 +2,7 @@ package tech.kayys.numou.accounting.interfaces.repository;
 
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
+import io.quarkus.arc.DefaultBean;
 import tech.kayys.numou.accounting.application.port.FiscalPeriodRepository;
 import tech.kayys.numou.accounting.domain.identifier.FiscalPeriodId;
 import tech.kayys.numou.accounting.domain.ledger.LedgerId;
@@ -17,6 +18,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 @ApplicationScoped
+@DefaultBean
 public class InMemoryFiscalPeriodRepository implements FiscalPeriodRepository {
     private final Map<FiscalPeriodId, FiscalPeriod> store = new ConcurrentHashMap<>();
 
