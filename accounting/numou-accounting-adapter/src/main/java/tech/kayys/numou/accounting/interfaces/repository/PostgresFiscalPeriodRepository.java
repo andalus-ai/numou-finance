@@ -45,7 +45,7 @@ public final class PostgresFiscalPeriodRepository implements FiscalPeriodReposit
               AND fiscal_period.period_name = EXCLUDED.period_name
               AND fiscal_period.start_date = EXCLUDED.start_date
               AND fiscal_period.end_date = EXCLUDED.end_date
-              AND fiscal_period.status <> 'LOCKED'
+              AND (fiscal_period.status <> 'LOCKED' OR fiscal_period.status = EXCLUDED.status)
             """;
 
     private static final String SELECT_FOR_UPDATE = """
