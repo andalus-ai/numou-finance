@@ -53,9 +53,18 @@ public class InMemoryFixedAssetRepository implements FixedAssetRepository {
                                 + expected + " but found " + existing.getVersion()));
             }
             asset.markPersisted(expected);
-            store.put(key, asset);
+            store.put(key, snapshot(asset));
         }
         return Uni.createFrom().voidItem();
+    }
+
+    private static FixedAsset snapshot(FixedAsset asset) {
+        return FixedAsset.reconstitute(asset.id(), asset.tenantId(), asset.ledgerId(),
+                asset.getAssetNumber(), asset.getName(), asset.getAssetAccountId(),
+                asset.getAccumulatedDepreciationAccountId(), asset.getDepreciationExpenseAccountId(),
+                asset.getAcquisitionCost(), asset.getSalvageValue(), asset.getUsefulLifeMonths(),
+                asset.getDepreciationMethod(), asset.getAcquisitionDate(), asset.getCurrentBookValue(),
+                asset.getDepreciatedMonths(), asset.getVersion());
     }
 
     private static void requireScope(TenantRef tenantId, LedgerId ledgerId) {
