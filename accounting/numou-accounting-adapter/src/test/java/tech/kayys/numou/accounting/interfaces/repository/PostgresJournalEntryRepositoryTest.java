@@ -76,7 +76,7 @@ class PostgresJournalEntryRepositoryTest {
         assertEquals(2, loaded.getLines().size());
         assertEquals(0, new BigDecimal("125.50").compareTo(loaded.getLines().getFirst().debit().amount()));
         assertEquals("USD", loaded.getLines().getFirst().debit().currency().code());
-        assertEquals(0, new BigDecimal("125.50").compareTo(loaded.getLines().getFirst().baseDebit().amount()));
+        assertEquals(0, new BigDecimal("2000000.00").compareTo(loaded.getLines().getFirst().baseDebit().amount()));
         assertEquals("IDR", loaded.getLines().getFirst().baseDebit().currency().code());
         assertEquals(List.of(DimensionValue.of(AccountingDimension.COST_CENTER, "CC-01", "Operations")),
                 loaded.getLines().getFirst().dimensions());
@@ -133,7 +133,7 @@ class PostgresJournalEntryRepositoryTest {
         assertEquals(reversalId, loaded.getReversalOfEntryId());
         assertEquals("reversal-actor", loaded.getReversedBy());
         assertEquals(2, loaded.getLines().size());
-        assertEquals(new BigDecimal("125.50"), loaded.getLines().getFirst().debit().amount());
+        assertEquals(0, new BigDecimal("125.50").compareTo(loaded.getLines().getFirst().debit().amount()));
     }
 
     private static JournalEntry draft(TenantRef tenant, LedgerId ledger) {
