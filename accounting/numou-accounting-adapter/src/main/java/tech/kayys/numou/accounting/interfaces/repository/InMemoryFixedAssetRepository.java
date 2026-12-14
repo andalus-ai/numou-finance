@@ -43,7 +43,7 @@ public class InMemoryFixedAssetRepository implements FixedAssetRepository {
         ScopedAssetId key = new ScopedAssetId(asset.tenantId(), asset.ledgerId(), asset.id());
         synchronized (store) {
             FixedAsset existing = store.get(key);
-            long expected = asset.getVersion();
+            int expected = asset.getVersion();
             if (existing == null) {
                 if (expected != 0) return Uni.createFrom().failure(
                         new IllegalStateException("New fixed asset must start at version 0"));
