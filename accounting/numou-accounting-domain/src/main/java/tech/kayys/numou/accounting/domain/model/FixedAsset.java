@@ -35,7 +35,7 @@ public final class FixedAsset extends AbstractAggregateRoot<FixedAssetId> {
     private final LocalDate acquisitionDate;
     private Money currentBookValue;
     private int depreciatedMonths;
-    private long version;
+    private int version;
 
     public FixedAsset(
             FixedAssetId id,
@@ -64,7 +64,7 @@ public final class FixedAsset extends AbstractAggregateRoot<FixedAssetId> {
             AccountId accumulatedDepreciationAccountId, AccountId depreciationExpenseAccountId,
             Money acquisitionCost, Money salvageValue, int usefulLifeMonths,
             DepreciationMethod depreciationMethod, LocalDate acquisitionDate,
-            Money currentBookValue, int depreciatedMonths, long version
+            Money currentBookValue, int depreciatedMonths, int version
     ) {
         this.id = Objects.requireNonNull(id, "id");
         this.tenantId = Objects.requireNonNull(tenantId, "tenantId");
@@ -119,7 +119,7 @@ public final class FixedAsset extends AbstractAggregateRoot<FixedAssetId> {
     public LocalDate getAcquisitionDate() { return acquisitionDate; }
     public Money getCurrentBookValue() { return currentBookValue; }
     public int getDepreciatedMonths() { return depreciatedMonths; }
-    public long getVersion() { return version; }
+    @Override public int getVersion() { return version; }
 
     public Money calculateMonthlyDepreciation() {
         BigDecimal remaining = currentBookValue.amount().subtract(salvageValue.amount());
@@ -161,7 +161,7 @@ public final class FixedAsset extends AbstractAggregateRoot<FixedAssetId> {
     }
 
     /** Advance the aggregate revision only after the repository commits it. */
-    public void markPersisted(long expectedVersion) {
+    public void markPersisted(int expectedVersion) {
         if (version != expectedVersion) {
             throw new IllegalStateException("Fixed asset revision changed during persistence");
         }
