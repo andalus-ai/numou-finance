@@ -18,6 +18,12 @@
     <name>Numou Finance - Aggregator</name>
     <description>Reusable Finance bounded context for accounting, payments, wallets, billing, treasury, tax and Syirkah.</description>
 
+    <properties>
+        <!-- Finance runtime modules override the shared parent stream as one
+             coherent platform; Java 21 is the Quarkus 4 minimum baseline. -->
+        <quarkus.platform.version>4.0.2</quarkus.platform.version>
+    </properties>
+
     <modules>
         <module>accounting</module>
         <module>billing</module>
