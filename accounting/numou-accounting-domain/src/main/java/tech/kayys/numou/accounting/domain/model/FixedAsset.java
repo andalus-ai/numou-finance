@@ -93,7 +93,7 @@ public final class FixedAsset extends AbstractAggregateRoot<FixedAssetId> {
             AccountId accumulatedDepreciationAccountId, AccountId depreciationExpenseAccountId,
             Money acquisitionCost, Money salvageValue, int usefulLifeMonths,
             DepreciationMethod depreciationMethod, LocalDate acquisitionDate,
-            Money currentBookValue, int depreciatedMonths, long version
+            Money currentBookValue, int depreciatedMonths, int version
     ) {
         return new FixedAsset(id, tenantId, ledgerId, assetNumber, name, assetAccountId,
                 accumulatedDepreciationAccountId, depreciationExpenseAccountId,
