@@ -4,8 +4,10 @@ import io.smallrye.mutiny.Uni;
 import tech.kayys.numou.accounting.application.port.FixedAssetRepository;
 import tech.kayys.numou.accounting.application.port.JournalEntryRepository;
 import tech.kayys.numou.accounting.domain.identifier.JournalEntryId;
+import tech.kayys.numou.accounting.domain.ledger.LedgerId;
 import tech.kayys.numou.accounting.domain.model.FixedAsset;
 import tech.kayys.numou.accounting.domain.model.JournalEntry;
+import tech.kayys.numou.accounting.domain.multitenancy.TenantRef;
 import tech.kayys.numou.foundation.domain.valueobject.Money;
 
 import java.time.Instant;
@@ -13,7 +15,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 
 public class AssetDepreciationService {
 
@@ -25,8 +26,23 @@ public class AssetDepreciationService {
         this.journalEntryRepository = Objects.requireNonNull(journalEntryRepository);
     }
 
-    public Uni<List<JournalEntryId>> runMonthlyDepreciation(LocalDate runDate, String postedBy) {
-        return fixedAssetRepository.findAll()
+    /**
+     * Runs depreciation only for assets owned by the supplied tenant and ledger.
+     * Tenant and ledger are explicit inputs so a scheduled or interactive caller
+     * cannot accidentally enumerate assets across accounting boundaries.
+     */
+    public Uni<List<JournalEntryId>> runMonthlyDepreciation(
+            TenantRef tenantId,
+            LedgerId ledgerId,
+            LocalDate runDate,
+            String postedBy
+    ) {
+        Objects.requireNonNull(tenantId, "tenantId");
+        Objects.requireNonNull(ledgerId, "ledgerId");
+        Objects.requireNonNull(runDate, "runDate");
+        Objects.requireNonNull(postedBy, "postedBy");
+
+        return fixedAssetRepository.findAll(tenantId, ledgerId)
                 .chain(assets -> {
                     List<JournalEntryId> generatedEntries = new ArrayList<>();
                     Uni<Void> runChain = Uni.createFrom().voidItem();
@@ -38,7 +54,7 @@ public class AssetDepreciationService {
                         JournalEntryId jeId = JournalEntryId.generate();
                         JournalEntry je = new JournalEntry(
                                 jeId,
-                                "DEP-" + asset.getAssetNumber() + "-" + runDate.toString(),
+                                "DEP-" + asset.getAssetNumber() + "-" + runDate,
                                 Instant.now(),
                                 "Monthly Depreciation for Asset " + asset.getName() + " (" + asset.getAssetNumber() + ")"
                         );
