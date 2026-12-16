@@ -1,8 +1,8 @@
 package tech.kayys.numou.wallet.adapter.postgres;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -94,7 +94,7 @@ public class PgLedgerRepository implements LedgerRepository {
                     new BigDecimal(node.get("balance_after").asText()), node.get("ref").asText(), node.get("memo").asText(),
                     OffsetDateTime.parse(node.get("at").asText()).toInstant(), node.get("seq").asLong(),
                     node.hasNonNull("request_fingerprint") ? node.get("request_fingerprint").asText() : "");
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Corrupt ledger row", e);
         }
     }

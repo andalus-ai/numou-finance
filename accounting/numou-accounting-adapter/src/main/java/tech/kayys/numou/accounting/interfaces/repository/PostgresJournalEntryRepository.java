@@ -1,7 +1,7 @@
 package tech.kayys.numou.accounting.interfaces.repository;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -255,8 +255,6 @@ public final class PostgresJournalEntryRepository implements JournalEntryReposit
                             List.copyOf(dimensions)));
                 }
                 return List.copyOf(lines);
-            } catch (java.io.IOException exception) {
-                throw new SQLException("Unable to deserialize journal line dimensions", exception);
             }
         }
     }
@@ -299,7 +297,7 @@ public final class PostgresJournalEntryRepository implements JournalEntryReposit
                 try {
                     statement.setString(10, JSON.writeValueAsString(
                             line.dimensions() == null ? List.of() : line.dimensions()));
-                } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+                } catch (tools.jackson.core.JacksonException exception) {
                     throw new SQLException("Unable to serialize journal line dimensions", exception);
                 }
                 statement.setBigDecimal(11, line.baseDebit().amount());
