@@ -21,6 +21,20 @@ These rules complement the [Numou Core contributor guidelines](https://github.co
 - Syirkah finance owns financial agreement terms, allocation, profit distribution, loss/liability settlement and accounting integration. Preserve contract revisions and settlement replay safety.
 - Source capabilities own source facts (orders, procurement, bookings, delivery, workforce eligibility); Finance consumes stable references and owns the financial consequence.
 
+### M1 boundary decisions — mandatory
+
+Follow [FINANCE-BOUNDARY-DECISIONS.md](docs/architecture/FINANCE-BOUNDARY-DECISIONS.md) when changing Accounting, Islamic Finance, Treasury, Tax, Money or Document integration.
+
+- Numou Core/Foundation is the sole owner of neutral Money primitives. Never introduce a competing Finance Money value object.
+- Accounting owns the ledger and posting lifecycle. Other capabilities request postings through explicit Accounting application contracts; they do not write ledger tables or implement parallel ledgers.
+- Islamic Finance owns Islamic contract terms and calculation/allocation policies. Accounting owns journal posting and financial statements. Conventional Accounting Domain code must not depend on Islamic-specific implementation classes.
+- Treasury owns cash position, liquidity, cash pools, debt/investment operations and bank movement lifecycle. Accounting Treasury may own only accounting-facing mapping, reconciliation views or posting integration; do not move or delete modules until consumers and public types are inventoried.
+- Tax owns jurisdictional rules, tax determination/calculation and tax obligations. Accounting Tax may own accounting classification and ledger mapping only; never add a second tax calculation engine.
+- Document remains a separate capability. Accounting consumes stable document references/contracts and must not embed Document persistence entities.
+- Keep cross-capability dependencies acyclic and contract-based. Domain modules must not depend on runtime/framework or infrastructure adapters.
+- Record currency, scale, rounding, rate source, effective time and policy version wherever a financial calculation requires them.
+- Preserve artifact coordinates and database compatibility until a staged migration and consumer impact review are complete.
+
 Do not create a second `Money` value object. Shared neutral Money primitives remain in Numou Core/Foundation.
 
 ## Reliability and security
@@ -51,6 +65,7 @@ Do not create a second `Money` value object. Shared neutral Money primitives rem
 - Test tenant isolation, idempotency, replay, failure/retry and concurrent updates where applicable.
 - Run the narrowest module tests, then `mvn -B -ntp verify` from the repository root.
 - Report dependency-resolution or environment failures separately from code/test failures. Never claim unrun tests passed.
+- For boundary changes, verify the complete dependency graph, Finance BOM membership and at least one clean consumer build.
 
 ## Pull requests
 
