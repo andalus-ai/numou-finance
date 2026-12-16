@@ -37,6 +37,18 @@ Follow [FINANCE-BOUNDARY-DECISIONS.md](docs/architecture/FINANCE-BOUNDARY-DECISI
 
 Do not create a second `Money` value object. Shared neutral Money primitives remain in Numou Core/Foundation.
 
+### Accounting journal-posting rules — M1
+
+- There must be one canonical application use case for posting a journal entry. CQRS handlers, REST resources, integrations and compatibility services must delegate to it; they must not independently construct, validate, mutate balances, persist journals or publish accounting events.
+- The canonical posting contract must require explicit tenant, ledger and accounting-date context. Do not use default tenant/ledger compatibility constructors for new posting paths.
+- Resolve every account and fiscal period inside the same tenant/ledger scope. A missing or closed period must follow an explicit configured policy; never silently treat a missing period as permission to post.
+- A successful posting must atomically persist the immutable journal, all ledger/balance projection changes, the durable idempotency result and outbox records. If the existing adapters cannot share one database transaction, add a transaction/unit-of-work port and implement it in the adapter; do not claim atomicity from sequential repository calls.
+- Use a stable source identity and idempotency key for integrations. A replay that already posted must return the original result and must not apply balances or emit another event.
+- Posted journals are immutable. Corrections are separate linked reversal/adjustment entries; do not rewrite a posted entry into a reversed state as the only record of correction.
+- Projection refresh/publication must be replay-safe and must not be required for the journal commit to succeed. Prefer outbox-driven asynchronous projection updates.
+- Do not remove legacy APIs or constructors until all callers and tests are migrated. During migration, compatibility paths must delegate to the canonical use case and must not retain posting logic.
+- Add regression tests for tenant/ledger isolation, duplicate source events, missing/closed fiscal periods, concurrent postings, transaction rollback at each persistence boundary, immutable posted history and reversal linkage.
+
 ## Reliability and security
 
 - Scope all tenant-owned reads/writes and uniqueness constraints by tenant where appropriate.
