@@ -48,7 +48,7 @@ import tech.kayys.numou.accounting.application.legal.LegalService;
 import tech.kayys.numou.accounting.application.risk.RiskService;
 import tech.kayys.numou.accounting.application.audit.InternalAuditService;
 import tech.kayys.numou.accounting.consolidation.*;
-import tech.kayys.numou.accounting.payables.infrastructure.InMemoryVendorInvoiceRepository;
+import tech.kayys.numou.accounting.domain.ap.VendorInvoiceRepository;
 import tech.kayys.numou.accounting.receivables.infrastructure.InMemoryCustomerInvoiceRepository;
 
 @ApplicationScoped
@@ -155,13 +155,7 @@ public class AccountingServiceProducer {
 
     @Produces
     @ApplicationScoped
-    public InMemoryVendorInvoiceRepository vendorInvoiceRepository() {
-        return new InMemoryVendorInvoiceRepository();
-    }
-
-    @Produces
-    @ApplicationScoped
-    public ApInvoiceService apInvoiceService(InMemoryVendorInvoiceRepository vendorRepo,
+    public ApInvoiceService apInvoiceService(VendorInvoiceRepository vendorRepo,
                                              ApRequestContextProvider contextProvider,
                                              ApInvoiceAuthorizationPort authorization) {
         return new ApInvoiceService(vendorRepo, contextProvider, authorization);

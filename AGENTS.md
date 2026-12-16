@@ -49,6 +49,15 @@ Do not create a second `Money` value object. Shared neutral Money primitives rem
 - Do not remove legacy APIs or constructors until all callers and tests are migrated. During migration, compatibility paths must delegate to the canonical use case and must not retain posting logic.
 - Add regression tests for tenant/ledger isolation, duplicate source events, missing/closed fiscal periods, concurrent postings, transaction rollback at each persistence boundary, immutable posted history and reversal linkage.
 
+### Accounts Payable persistence — M1.2
+
+- Production AP runtime must bind `VendorInvoiceRepository` to the PostgreSQL adapter; the in-memory repository is test-only/non-durable and must never be silently produced by CDI.
+- Persist AP invoice header and lines in one database transaction. Reads and mutations must be tenant-qualified and preserve company, ledger and fiscal-period scope.
+- A persisted invoice ID cannot be reassigned to another tenant or accounting scope. A posted or cancelled invoice cannot be overwritten by a stale draft.
+- Reconstitution must restore persisted lifecycle state without replaying registration/domain events.
+- Keep the existing V5 AP schema compatible unless a reviewed migration proves a necessary schema change. Add Testcontainers coverage for restart-safe reconstitution, tenant isolation, scope collision, lifecycle persistence and rollback.
+- AP authorization remains fail-closed until a deployment supplies a policy-backed adapter; durable persistence does not imply permission to enable AP writes.
+
 ## Reliability and security
 
 - Scope all tenant-owned reads/writes and uniqueness constraints by tenant where appropriate.
