@@ -13,7 +13,7 @@ class PayableObligationTest {
     private PayableObligation newObligation() {
         return new PayableObligation(
                 PayableObligationId.of("pay-1"),
-                new VendorInvoiceScope("tenant-a", "company-a", "ledger-a", "period-a"),
+                new PayableScope("tenant-a", "company-a", "ledger-a", "period-a"),
                 new PayeeReference("party", "party-42"),
                 new PayableSourceReference("affiliate", "commission", "commission-9", 3, "evt-9"),
                 "Approved affiliate commission", new BigDecimal("125000.00"), "idr",
@@ -85,7 +85,7 @@ class PayableObligationTest {
                 "affiliate", "commission", "c-1", -1, "evt-1"));
         assertThrows(IllegalArgumentException.class, () -> new PayableObligation(
                 PayableObligationId.generate(),
-                new VendorInvoiceScope("t", "c", "l", "p"),
+                new PayableScope("t", "c", "l", "p"),
                 new PayeeReference("party", "p1"),
                 new PayableSourceReference("x", "y", "z", 1, "evt"),
                 "description", BigDecimal.ZERO, "IDR", NOW, "key", NOW));
