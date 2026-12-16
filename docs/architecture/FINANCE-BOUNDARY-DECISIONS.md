@@ -40,7 +40,7 @@ The repository currently contains a dedicated `numou-accounting-islamic` capabil
 - Contract versions, effective dates, calculation inputs, rounding decisions, approvals and distribution settlements must remain reproducible and auditable.
 - A sharia policy or interpretation must be explicitly versioned/configured; do not hard-code one interpretation as a universal rule.
 
-The existing location under `accounting/accounting-capabilities/numou-accounting-islamic` is a packaging detail, not permission for the main Accounting Domain module to depend on its implementation. Review the current dependency edge and invert it through application contracts where needed.
+The existing location under `accounting/accounting-capabilities/numou-accounting-islamic` is a packaging detail, not permission for the main Accounting Domain module to depend on its implementation. **Current concrete gap:** `accounting/numou-accounting-domain/pom.xml` declares a production dependency on `numou-accounting-islamic`. This dependency is not rejected by the current CI domain-layer script because that script checks framework/infrastructure artifacts, not capability-to-capability ownership. Inventory all imports and tests, then remove the reverse dependency by moving Islamic-specific orchestration to an application/composition boundary and retaining only stable shared contracts. Do not simply delete the dependency until compilation and consumer usage are mapped.
 
 ## 4. Treasury versus Accounting Treasury
 
@@ -128,7 +128,7 @@ Domain modules depend only on neutral domain primitives and other explicitly app
 
 - [ ] Dependency graph for Accounting Domain, Islamic Finance, Multitenancy, Tax, Treasury and Document is recorded from actual POMs and source imports.
 - [ ] No duplicate Money implementation exists in Finance.
-- [ ] Islamic Finance uses Accounting application contracts for ledger effects; Accounting Domain does not require Islamic implementation types.
+- [ ] Islamic Finance uses Accounting application contracts for ledger effects; Accounting Domain does not require Islamic implementation types. The current direct Domain → Islamic Finance dependency is a known violation to remove after import/consumer inventory.
 - [ ] Treasury aggregates have one authoritative owner; Accounting Treasury is limited to accounting integration.
 - [ ] Tax calculation/policy has one authoritative owner; Accounting Tax is limited to accounting classification and posting integration.
 - [ ] Document remains a separate capability with a versioned public integration contract.
