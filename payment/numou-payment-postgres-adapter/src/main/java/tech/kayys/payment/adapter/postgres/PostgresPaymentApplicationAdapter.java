@@ -1,7 +1,7 @@
 package tech.kayys.payment.adapter.postgres;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import tech.kayys.payment.api.CreatePaymentObligation;
@@ -516,7 +516,7 @@ public class PostgresPaymentApplicationAdapter implements PaymentApplicationPort
     private static String toJson(Object value) {
         try {
             return JSON.writeValueAsString(value);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalArgumentException("Unable to serialize payment metadata", exception);
         }
     }

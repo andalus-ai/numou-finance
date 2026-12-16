@@ -21,7 +21,33 @@ These rules complement the [Numou Core contributor guidelines](https://github.co
 - Syirkah finance owns financial agreement terms, allocation, profit distribution, loss/liability settlement and accounting integration. Preserve contract revisions and settlement replay safety.
 - Source capabilities own source facts (orders, procurement, bookings, delivery, workforce eligibility); Finance consumes stable references and owns the financial consequence.
 
+### M1 boundary decisions — mandatory
+
+Follow [FINANCE-BOUNDARY-DECISIONS.md](docs/architecture/FINANCE-BOUNDARY-DECISIONS.md) when changing Accounting, Islamic Finance, Treasury, Tax, Money or Document integration.
+
+- Numou Core/Foundation is the sole owner of neutral Money primitives. Never introduce a competing Finance Money value object.
+- Accounting owns the ledger and posting lifecycle. Other capabilities request postings through explicit Accounting application contracts; they do not write ledger tables or implement parallel ledgers.
+- Islamic Finance owns Islamic contract terms and calculation/allocation policies. Accounting owns journal posting and financial statements. Conventional Accounting Domain code must not depend on Islamic-specific implementation classes.
+- Treasury owns cash position, liquidity, cash pools, debt/investment operations and bank movement lifecycle. Accounting Treasury may own only accounting-facing mapping, reconciliation views or posting integration; do not move or delete modules until consumers and public types are inventoried.
+- Tax owns jurisdictional rules, tax determination/calculation and tax obligations. Accounting Tax may own accounting classification and ledger mapping only; never add a second tax calculation engine.
+- Document remains a separate capability. Accounting consumes stable document references/contracts and must not embed Document persistence entities.
+- Keep cross-capability dependencies acyclic and contract-based. Domain modules must not depend on runtime/framework or infrastructure adapters.
+- Record currency, scale, rounding, rate source, effective time and policy version wherever a financial calculation requires them.
+- Preserve artifact coordinates and database compatibility until a staged migration and consumer impact review are complete.
+
 Do not create a second `Money` value object. Shared neutral Money primitives remain in Numou Core/Foundation.
+
+### Accounting journal-posting rules — M1
+
+- There must be one canonical application use case for posting a journal entry. CQRS handlers, REST resources, integrations and compatibility services must delegate to it; they must not independently construct, validate, mutate balances, persist journals or publish accounting events.
+- The canonical posting contract must require explicit tenant, ledger and accounting-date context. Do not use default tenant/ledger compatibility constructors for new posting paths.
+- Resolve every account and fiscal period inside the same tenant/ledger scope. A missing or closed period must follow an explicit configured policy; never silently treat a missing period as permission to post.
+- A successful posting must atomically persist the immutable journal, all ledger/balance projection changes, the durable idempotency result and outbox records. If the existing adapters cannot share one database transaction, add a transaction/unit-of-work port and implement it in the adapter; do not claim atomicity from sequential repository calls.
+- Use a stable source identity and idempotency key for integrations. A replay that already posted must return the original result and must not apply balances or emit another event.
+- Posted journals are immutable. Corrections are separate linked reversal/adjustment entries; do not rewrite a posted entry into a reversed state as the only record of correction.
+- Projection refresh/publication must be replay-safe and must not be required for the journal commit to succeed. Prefer outbox-driven asynchronous projection updates.
+- Do not remove legacy APIs or constructors until all callers and tests are migrated. During migration, compatibility paths must delegate to the canonical use case and must not retain posting logic.
+- Add regression tests for tenant/ledger isolation, duplicate source events, missing/closed fiscal periods, concurrent postings, transaction rollback at each persistence boundary, immutable posted history and reversal linkage.
 
 ## Reliability and security
 
@@ -51,6 +77,7 @@ Do not create a second `Money` value object. Shared neutral Money primitives rem
 - Test tenant isolation, idempotency, replay, failure/retry and concurrent updates where applicable.
 - Run the narrowest module tests, then `mvn -B -ntp verify` from the repository root.
 - Report dependency-resolution or environment failures separately from code/test failures. Never claim unrun tests passed.
+- For boundary changes, verify the complete dependency graph, Finance BOM membership and at least one clean consumer build.
 
 ## Pull requests
 

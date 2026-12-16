@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import tech.kayys.numou.accounting.domain.compliance.*;
 import tech.kayys.numou.accounting.domain.identifier.*;
 import tech.kayys.numou.accounting.domain.islamic.ShariaContractType;
+import tech.kayys.numou.accounting.domain.ledger.LedgerId;
 import tech.kayys.numou.accounting.domain.model.*;
+import tech.kayys.numou.accounting.domain.multitenancy.TenantRef;
 import tech.kayys.numou.accounting.domain.valueobject.*;
 import tech.kayys.numou.foundation.domain.valueobject.Currency;
 import tech.kayys.numou.foundation.domain.valueobject.Money;
@@ -173,6 +175,8 @@ class ComplianceAndAccountingTest {
     void testFixedAssetStraightLineDepreciation() {
         FixedAsset asset = new FixedAsset(
                 FixedAssetId.generate(),
+                TenantRef.defaultTenant(),
+                LedgerId.primary(),
                 "FA-001",
                 "MacBook Pro M3 Max",
                 AccountId.generate(),
