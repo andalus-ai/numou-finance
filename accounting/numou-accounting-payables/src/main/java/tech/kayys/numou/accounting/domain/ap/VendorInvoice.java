@@ -42,6 +42,16 @@ public final class VendorInvoice {
         status = VendorInvoiceStatus.CANCELLED;
     }
 
+    /** Reconstitutes persisted state without replaying the registration event. */
+    public static VendorInvoice reconstitute(VendorInvoiceId id, VendorInvoiceScope scope, VendorId vendorId,
+                                             String vendorRef, String currency, List<VendorInvoiceLine> lines,
+                                             VendorInvoiceStatus status) {
+        VendorInvoice invoice = new VendorInvoice(id, scope, vendorId, vendorRef, currency, lines);
+        invoice.status = Objects.requireNonNull(status, "status");
+        invoice.clearEvents();
+        return invoice;
+    }
+
     public BigDecimal totalAmount() { return lines.stream().map(VendorInvoiceLine::total).reduce(BigDecimal.ZERO, BigDecimal::add); }
     public BigDecimal netAmount() { return lines.stream().map(VendorInvoiceLine::netAmount).reduce(BigDecimal.ZERO, BigDecimal::add); }
     public BigDecimal taxAmount() { return lines.stream().map(VendorInvoiceLine::taxAmount).reduce(BigDecimal.ZERO, BigDecimal::add); }
