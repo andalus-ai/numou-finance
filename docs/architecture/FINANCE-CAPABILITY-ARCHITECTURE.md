@@ -126,10 +126,33 @@ A capability is accepted as migrated only when:
 
 ## 8. Known baseline gaps
 
-- The root POM currently references the former Core reactor through `../core/framework/pom.xml`; this is invalid after repository separation.
-- Root `README.md`, finance-specific `AGENTS.md` and repository CI were absent at the audited baseline.
-- The `bom/` directory exists but is not currently a root reactor module.
-- The Finance BOM currently lists budget artifacts although no budget source module is present in this repository tree; those entries must be reconciled before release.
-- Maven build/release cannot be called independent until the shared parent is published and the full dependency graph resolves from a clean checkout.
+The baseline statements below are checked against the current `main` branch as part of the M1 review. Keep this section synchronized with the actual repository rather than carrying forward extraction-era assumptions.
 
-These are migration blockers, not reasons to introduce placeholder dependencies or duplicate Foundation.
+- The root POM now declares the shared `numou-framework` parent with an empty `relativePath`; the former `../core/framework/pom.xml` reference is not present in the current root POM.
+- A root `AGENTS.md` exists and defines Finance contributor and agent rules.
+- The root reactor includes `bom/`; the BOM is not merely an unregistered directory.
+- The Finance BOM must still be checked against the actual reactor artifacts and published consumer artifacts. A passing local reactor audit does not prove publication or independent resolution.
+- Budget remains an owned capability but its source extraction/publication must be verified against the current Core ownership matrix before Finance BOM coordinates are restored.
+- The Accounting Application POM references `numou-document`; the artifact's availability and version compatibility must be proven by the clean Finance build and consumer CI.
+- The current `tax/numou-tax` POM declares Quarkus 3.24.2 while the root Finance POM declares Quarkus 4.0.2. This is a concrete platform-alignment gap.
+- `accounting/numou-accounting-treasury` and `common/treasury/numou-treasury-*` coexist. Their public types and consumers require an ownership/migration inventory before consolidation.
+- `accounting/accounting-capabilities/numou-accounting-tax` and the standalone `tax/numou-tax*` capability coexist. Their calculation versus accounting-posting boundary must be enforced.
+- The current M1 review has not executed Maven verification. Build and test status must be reported from CI or a real clean checkout; repository inspection alone is not build evidence.
+
+These are migration and verification tasks, not reasons to introduce placeholder dependencies, copy Foundation source, or create duplicate capabilities.
+
+## 9. M1 boundary decisions
+
+See [FINANCE-BOUNDARY-DECISIONS.md](FINANCE-BOUNDARY-DECISIONS.md) for the detailed ownership contract.
+
+The binding decisions are:
+
+1. Core/Foundation is the only owner of neutral Money primitives.
+2. Accounting owns ledger and posting; source and specialist capabilities integrate through application contracts.
+3. Islamic Finance owns Islamic contract and allocation policy; Accounting owns ledger effects. Conventional Accounting Domain must not depend on Islamic implementation classes.
+4. Treasury owns cash/liquidity/bank movement operations; Accounting Treasury is limited to accounting mapping, reconciliation and posting integration.
+5. Tax owns jurisdictional tax rules, determination and calculation; Accounting Tax is limited to accounting classification and ledger mapping.
+6. Document remains a separate capability and is consumed through stable references/contracts.
+7. Preserve artifact coordinates and persisted data compatibility until source, consumer, test and migration inventories support a staged change.
+
+These decisions establish the target boundaries. They do not by themselves prove that the current implementation already satisfies them.
