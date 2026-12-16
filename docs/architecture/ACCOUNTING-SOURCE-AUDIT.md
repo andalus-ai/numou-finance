@@ -190,3 +190,65 @@ This pass has not completed:
 - Maven test execution or coverage report.
 
 No source classes or dependencies were deleted in this pass. Code changes must follow the ownership decisions and migration map.
+
+
+## 7. Runtime composition and persistence audit — additional evidence
+
+### 7.1 AR has two repository ports and two schema generations
+
+Further source inspection confirms the duplication reaches persistence:
+
+- `domain.ar.CustomerInvoiceRepository` is one port with `find(CustomerInvoiceId)` and `void save(CustomerInvoice)`.
+- `receivables.repository.InvoiceRepository` is a second port for the same `CustomerInvoice` aggregate, with a different package and a save method returning the invoice.
+- `InMemoryCustomerInvoiceRepository` implements the first port.
+- `InMemoryInvoiceRepository` implements the second port.
+- `PostgresInvoiceRepository` implements the second port and persists to `ar_receivable_invoice` / `ar_receivable_invoice_line`.
+
+The migrations define two AR invoice table families:
+- V6 creates `ar_customer_invoice`, with tenant, company, ledger and period scope.
+- V9 creates `ar_receivable_invoice`, without those scope columns.
+
+The inspected PostgreSQL repository writes to the V9 `ar_receivable_invoice` table, not the V6 `ar_customer_invoice` table. These are not harmless duplicate class names: they are competing persistence contracts and schema generations for AR invoices.
+
+**Risk:** V6's tenant/company/ledger/period scope is not present in the V9 table used by the inspected AR repository. The AR aggregate and repository path therefore need a tenant-scope review before being treated as production-safe. Do not assume the older V6 table is unused until all SQL, resources, tests and migrations are searched.
+
+### 7.2 CDI composition wires an unused in-memory AR path beside the PostgreSQL path
+
+Evidence from `AccountingServiceProducer`:
+- It produces `InMemoryCustomerInvoiceRepository` and injects it into `ArInvoiceService`.
+- It separately produces Receivables `InvoiceService` and `PaymentService` from the `receivables.repository.InvoiceRepository` port.
+- `PostgresInvoiceRepository` is an `@ApplicationScoped` bean implementing that port.
+- `AccountsReceivableResource` injects both AR services and the concrete in-memory repository, then uses null-based fallback logic.
+
+In the normal CDI composition, the Receivables service can resolve to the PostgreSQL-backed port while the alternate `ArInvoiceService` is backed by a separate in-memory store. The resource's fallback makes behavior depend on which beans happen to be present. The in-memory repository is also directly injected into the REST resource for fallback reads.
+
+**Decision:** There must be one AR application service path, one repository port, one selected persistence adapter and no null-based service fallback. Tenant/company/ledger/period scope must be part of the canonical port and persistence contract. Test and bootstrap in-memory adapters should be explicitly selected profiles/test fixtures, not silently produced alongside production persistence.
+
+### 7.3 AP schema exists but inspected runtime composition is in-memory only
+
+Evidence:
+- V5 creates `ap_vendor_invoice` and `ap_vendor_invoice_line` with tenant, company, ledger and period columns.
+- The Payables module exposes `VendorInvoiceRepository` and only an `InMemoryVendorInvoiceRepository` implementation in the source tree.
+- `AccountingServiceProducer` explicitly produces that in-memory repository and injects it into `ApInvoiceService`.
+- The adapter tree has no AP PostgreSQL repository implementation corresponding to those tables.
+
+**Assessment:** The schema is present, but the inspected runtime path is non-durable in-memory storage. The repository comment says it is for tests and explicitly non-durable bootstrap use, yet the CDI producer exposes it as the application-scoped AP repository.
+
+**Risk:** AP invoices can be lost on process restart and the declared SQL schema is not used by the inspected service composition. This is a production-readiness defect, not merely a modularity preference.
+
+**Decision:** Implement a tenant-scoped PostgreSQL Payables adapter (or explicitly disable AP production endpoints until durable persistence exists), wire it as the production port, and limit the in-memory implementation to test/dev profiles. Include transactional invoice + line persistence, tenant/company/ledger/period filters, idempotency, audit/outbox and concurrency tests.
+
+### 7.4 Payment persistence and transaction boundaries remain to be traced
+
+The AR migration defines payment tables in both V6 (`ar_customer_payment`) and V9 (`ar_receivable_payment`). The AR service composition includes a separate `PaymentService` and `PaymentRepository`, and the adapter tree contains a `PostgresPaymentRepository`. The next persistence pass must compare those contracts, table mappings, tenant scope and transaction atomicity across invoice mutation, payment application and journal posting.
+
+## 8. Revised high-priority production risks
+
+1. **AP durability:** current CDI producer uses in-memory AP persistence despite AP SQL tables existing.
+2. **AR tenant scope:** current PostgreSQL AR repository targets V9 tables without tenant/company/ledger/period scope, while V6 defines a different scoped AR schema.
+3. **AR duplicate paths:** two application services, two repository ports, two in-memory repositories, two migration table families and null-based REST fallback.
+4. **General Invoice API:** disabled/unimplemented API and a separate general Invoice aggregate remain in the same Accounting bounded context.
+5. **Consolidation aggregate duplication:** two run models with overlapping lifecycle.
+6. **Cross-capability centralization:** Application and adapter wire many capabilities and in-memory services directly.
+
+These findings justify a persistence/runtime remediation milestone before any broad module moves. They do not authorize dropping either schema or changing identifiers without a migration and compatibility plan.
