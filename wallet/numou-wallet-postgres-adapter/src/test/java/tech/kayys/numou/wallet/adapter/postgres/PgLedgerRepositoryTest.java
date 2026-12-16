@@ -1,6 +1,6 @@
 package tech.kayys.numou.wallet.adapter.postgres;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.aggregate.domain.ConcurrencyConflictException;
 import tech.kayys.numou.wallet.domain.LedgerEntry;
