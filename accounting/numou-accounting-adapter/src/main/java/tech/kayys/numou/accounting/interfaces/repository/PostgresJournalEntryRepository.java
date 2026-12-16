@@ -255,8 +255,6 @@ public final class PostgresJournalEntryRepository implements JournalEntryReposit
                             List.copyOf(dimensions)));
                 }
                 return List.copyOf(lines);
-            } catch (java.io.IOException exception) {
-                throw new SQLException("Unable to deserialize journal line dimensions", exception);
             }
         }
     }
