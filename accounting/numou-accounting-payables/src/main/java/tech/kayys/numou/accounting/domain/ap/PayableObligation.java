@@ -32,6 +32,7 @@ public final class PayableObligation {
     private String disputeReason;
     private String approvedBy;
     private Instant approvedAt;
+    private String voidReason;
 
     public PayableObligation(
             PayableObligationId id,
@@ -51,7 +52,7 @@ public final class PayableObligation {
         this.source = Objects.requireNonNull(source, "source");
         this.description = required(description, "description");
         this.originalAmount = positive(originalAmount, "originalAmount");
-        this.currency = required(currency, "currency").toUpperCase(java.util.Locale.ROOT);
+        this.currency = isoCurrency(currency);
         this.dueAt = Objects.requireNonNull(dueAt, "dueAt");
         this.idempotencyKey = required(idempotencyKey, "idempotencyKey");
         this.registeredAt = Objects.requireNonNull(registeredAt, "registeredAt");
@@ -113,7 +114,7 @@ public final class PayableObligation {
         if (status != PayableObligationStatus.PENDING_APPROVAL && status != PayableObligationStatus.OPEN) {
             throw new IllegalStateException("Only pending or open obligations can be voided");
         }
-        required(reason, "reason");
+        voidReason = required(reason, "reason");
         status = PayableObligationStatus.VOIDED;
     }
 
@@ -128,7 +129,6 @@ public final class PayableObligation {
     public PayableSourceReference source() { return source; }
     public String description() { return description; }
     public BigDecimal originalAmount() { return originalAmount; }
-    public BigDecimal currentAmountValue() { return currentAmount(); }
     public String currency() { return currency; }
     public Instant dueAt() { return dueAt; }
     public String idempotencyKey() { return idempotencyKey; }
@@ -138,10 +138,21 @@ public final class PayableObligation {
     public String disputeReason() { return disputeReason; }
     public String approvedBy() { return approvedBy; }
     public Instant approvedAt() { return approvedAt; }
+    public String voidReason() { return voidReason; }
     public List<PayableAdjustment> adjustments() { return List.copyOf(adjustments); }
 
     private void requireStatus(PayableObligationStatus expected) {
         if (status != expected) throw new IllegalStateException("Expected " + expected + "; current=" + status);
+    }
+
+    private static String isoCurrency(String value) {
+        String code = required(value, "currency").toUpperCase(java.util.Locale.ROOT);
+        try {
+            java.util.Currency.getInstance(code);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("currency must be a supported ISO 4217 code: " + code, ex);
+        }
+        return code;
     }
 
     private static BigDecimal positive(BigDecimal value, String name) {
