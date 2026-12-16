@@ -516,7 +516,7 @@ public class PostgresPaymentApplicationAdapter implements PaymentApplicationPort
     private static String toJson(Object value) {
         try {
             return JSON.writeValueAsString(value);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalArgumentException("Unable to serialize payment metadata", exception);
         }
     }
