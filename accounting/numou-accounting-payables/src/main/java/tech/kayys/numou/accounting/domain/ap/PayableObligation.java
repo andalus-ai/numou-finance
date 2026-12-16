@@ -17,7 +17,7 @@ import java.util.Objects;
  */
 public final class PayableObligation {
     private final PayableObligationId id;
-    private final VendorInvoiceScope scope;
+    private final PayableScope scope;
     private final PayeeReference payee;
     private final PayableSourceReference source;
     private final String description;
@@ -35,7 +35,7 @@ public final class PayableObligation {
 
     public PayableObligation(
             PayableObligationId id,
-            VendorInvoiceScope scope,
+            PayableScope scope,
             PayeeReference payee,
             PayableSourceReference source,
             String description,
@@ -75,8 +75,7 @@ public final class PayableObligation {
     public void releaseHold() {
         requireStatus(PayableObligationStatus.ON_HOLD);
         holdReason = null;
-        status = settledAmount().signum() > 0
-                ? PayableObligationStatus.PARTIALLY_SETTLED : PayableObligationStatus.OPEN;
+        status = PayableObligationStatus.OPEN;
     }
 
     public void openDispute(String reason) {
@@ -90,9 +89,7 @@ public final class PayableObligation {
     public void resolveDispute(boolean upholdObligation) {
         requireStatus(PayableObligationStatus.DISPUTED);
         disputeReason = null;
-        status = upholdObligation
-                ? (settledAmount().signum() > 0 ? PayableObligationStatus.PARTIALLY_SETTLED : PayableObligationStatus.OPEN)
-                : PayableObligationStatus.VOIDED;
+        status = upholdObligation ? PayableObligationStatus.OPEN : PayableObligationStatus.VOIDED;
     }
 
     public void adjust(PayableAdjustment adjustment) {
@@ -125,13 +122,8 @@ public final class PayableObligation {
                 .reduce(originalAmount, BigDecimal::add);
     }
 
-    /** Settlement allocation is introduced in the subsequent disbursement milestone. */
-    public BigDecimal settledAmount() {
-        return BigDecimal.ZERO;
-    }
-
     public PayableObligationId id() { return id; }
-    public VendorInvoiceScope scope() { return scope; }
+    public PayableScope scope() { return scope; }
     public PayeeReference payee() { return payee; }
     public PayableSourceReference source() { return source; }
     public String description() { return description; }
