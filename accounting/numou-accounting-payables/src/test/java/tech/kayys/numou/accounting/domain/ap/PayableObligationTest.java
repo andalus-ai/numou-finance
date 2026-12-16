@@ -76,6 +76,7 @@ class PayableObligationTest {
         var payable = newObligation();
         payable.voidObligation("Source cancelled");
         assertEquals(PayableObligationStatus.VOIDED, payable.status());
+        assertEquals("Source cancelled", payable.voidReason());
         assertThrows(IllegalStateException.class, () -> payable.approve("u1", NOW));
     }
 
@@ -89,5 +90,9 @@ class PayableObligationTest {
                 new PayeeReference("party", "p1"),
                 new PayableSourceReference("x", "y", "z", 1, "evt"),
                 "description", BigDecimal.ZERO, "IDR", NOW, "key", NOW));
+        assertThrows(IllegalArgumentException.class, () -> new PayableObligation(
+                PayableObligationId.generate(), new PayableScope("t", "c", "l", "p"),
+                new PayeeReference("party", "p1"), new PayableSourceReference("x", "y", "z", 1, "evt"),
+                "description", BigDecimal.ONE, "NOT-A-CURRENCY", NOW, "key-2", NOW));
     }
 }
