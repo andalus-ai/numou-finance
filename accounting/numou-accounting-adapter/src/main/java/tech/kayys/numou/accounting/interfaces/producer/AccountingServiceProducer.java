@@ -86,7 +86,8 @@ public class AccountingServiceProducer {
             ComplianceRulePipeline rulePipeline
     ) {
         DefaultCommandBus bus = new DefaultCommandBus();
-        bus.registerHandler(PostJournalEntryCommand.class, new PostJournalEntryHandler(journalRepo, accountRepo, periodRepo, outboxRepo, projectionRegistry, complianceEngine, rulePipeline));
+        JournalPostingService postingService = new JournalPostingService(journalRepo, accountRepo, periodRepo, outboxRepo, projectionRegistry, complianceEngine, rulePipeline);
+        bus.registerHandler(PostJournalEntryCommand.class, new PostJournalEntryHandler(postingService));
         bus.registerHandler(ApproveJournalEntryCommand.class, new ApproveJournalEntryHandler(journalRepo, outboxRepo));
         bus.registerHandler(ReverseJournalEntryCommand.class, new ReverseJournalEntryHandler(journalRepo, accountRepo, outboxRepo, projectionRegistry));
         bus.registerHandler(CreateAccountCommand.class, new CreateAccountHandler(accountRepo, outboxRepo));
