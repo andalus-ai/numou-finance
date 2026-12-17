@@ -122,8 +122,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
 
     private static String fingerprint(JournalEntry entry) {
         StringBuilder value = new StringBuilder().append(entry.tenantId().value()).append('|')
-                .append(entry.ledgerId().value()).append('|').append(entry.getEntryDate()).append('|')
-                .append(entry.getDescription()).append('|').append(entry.getEntryNumber());
+                .append(entry.ledgerId().value()).append('|').append(entry.getDescription());
         entry.getLines().forEach(line -> value.append('|').append(line.accountId().value()).append(':')
                 .append(line.debit().amount().toPlainString()).append(':').append(line.debit().currency().code())
                 .append(':').append(line.credit().amount().toPlainString()).append(':')
