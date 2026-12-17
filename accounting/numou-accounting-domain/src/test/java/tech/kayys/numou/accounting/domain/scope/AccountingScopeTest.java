@@ -15,7 +15,7 @@ class AccountingScopeTest {
                         () -> new AccountingScope("tenant", " ", "ledger", "period")),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new AccountingScope("tenant", "company", "", "period")),
-                () -> assertThrows(IllegalArgumentException.class,
+                () -> assertThrows(NullPointerException.class,
                         () -> new AccountingScope("tenant", "company", "ledger", null))
         );
     }
