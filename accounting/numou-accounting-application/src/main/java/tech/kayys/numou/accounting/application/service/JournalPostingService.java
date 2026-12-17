@@ -7,7 +7,7 @@ import tech.kayys.numou.accounting.application.outbox.OutboxEvent;
 import tech.kayys.numou.accounting.application.port.FiscalPeriodRepository;
 import tech.kayys.numou.accounting.application.port.JournalPostingUnitOfWork;
 import tech.kayys.numou.accounting.domain.event.AccountingEvent;
-import tech.kayys.numou.accounting.domain.event.DomainEvent;
+import tech.kayys.numou.foundation.domain.event.DomainEvent;
 import tech.kayys.numou.accounting.domain.identifier.AccountId;
 import tech.kayys.numou.accounting.domain.identifier.JournalEntryId;
 import tech.kayys.numou.accounting.domain.ledger.LedgerId;
