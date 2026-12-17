@@ -152,7 +152,19 @@ class GeneralLedgerAndReportingServiceTest {
         };
 
         complianceEngine = new AccountingComplianceEngine(ComplianceConfiguration.ifrsDefault());
-        glService = new GeneralLedgerService(accountRepository, journalEntryRepository, fiscalPeriodRepository, complianceEngine);
+        JournalPostingUnitOfWork testUnitOfWork = (entry, events) -> Uni.createFrom().item(() -> {
+            for (JournalEntry.JournalLine line : entry.getLines()) {
+                Account account = accountStore.get(line.accountId());
+                if (account == null) throw new IllegalArgumentException("Account not found: " + line.accountId());
+                if (line.debit().isPositive()) account.debit(line.debit());
+                if (line.credit().isPositive()) account.credit(line.credit());
+            }
+            journalStore.put(entry.id(), entry);
+            return (Void) null;
+        });
+        JournalPostingService postingService = new JournalPostingService(
+                fiscalPeriodRepository, testUnitOfWork, complianceEngine, new ComplianceRulePipeline());
+        glService = new GeneralLedgerService(postingService);
         reversalService = new JournalEntryReversalService(journalEntryRepository, accountRepository);
         fiscalPeriodService = new FiscalPeriodService(fiscalPeriodRepository, accountRepository, journalEntryRepository);
         reportingService = new FinancialReportingService(accountRepository);
