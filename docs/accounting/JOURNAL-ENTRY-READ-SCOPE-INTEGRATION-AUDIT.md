@@ -29,7 +29,7 @@ Introduce an explicit journal read-scope boundary at the adapter/application edg
 
 1. Tenant identity derived only from the verified authenticated request context.
 2. An explicitly selected ledger.
-3. An authorization decision proving that the principal may read that ledger within the verified tenant.
+3. An authorization decision proving that the authenticated principal may read that ledger within the verified tenant.
 4. Fail-closed behavior when tenant verification, ledger selection, or ledger authorization is absent.
 5. No tenant or ledger values accepted from the journal request body.
 
@@ -52,7 +52,7 @@ The ledger selector may eventually be carried in a trusted request-context exten
 - A tenant-A principal cannot list or fetch tenant-B records even if it knows the journal UUID.
 - A principal authorized for ledger A cannot read ledger B in the same tenant.
 - An unknown journal ID and an ID outside the resolved scope produce the same not-found response.
-- Repository calls always use scoped overloads.
+- Repository calls always use the scoped overloads.
 - PostgreSQL SQL retains both tenant and ledger predicates.
 - No unscoped PostgreSQL repository method is re-enabled.
 
