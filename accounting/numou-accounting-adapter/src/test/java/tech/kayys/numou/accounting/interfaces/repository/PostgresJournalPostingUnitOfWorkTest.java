@@ -223,6 +223,80 @@ class PostgresJournalPostingUnitOfWorkTest {
         assertTrue(journals.findById(tenant, ledger, entry.id()).await().indefinitely().isEmpty());
     }
 
+
+    @Test
+    void postingWaitsForConcurrentPeriodCloseAndThenRejectsClosedPeriod() throws Exception {
+        TenantRef tenant = TenantRef.of("tenant-period-race");
+        LedgerId ledger = LedgerId.of("primary");
+        Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
+        Account revenue = account(tenant, ledger, AccountType.REVENUE, "4000");
+        accounts.save(cash).await().indefinitely();
+        accounts.save(revenue).await().indefinitely();
+        JournalEntry entry = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        java.time.LocalDate date = java.time.LocalDate.ofInstant(entry.getEntryDate(), java.time.ZoneOffset.UTC);
+        String periodId = java.util.UUID.randomUUID().toString();
+
+        try (var connection = dataSource.getConnection();
+             var insert = connection.prepareStatement("""
+                 INSERT INTO accounting.fiscal_period
+                     (id, tenant_id, ledger_id, period_number, period_name, start_date, end_date, status)
+                 VALUES (?, ?, ?, 1, 'Race period', ?, ?, 'OPEN')
+                 """)) {
+            insert.setString(1, periodId);
+            insert.setString(2, tenant.value());
+            insert.setString(3, ledger.value());
+            insert.setObject(4, date);
+            insert.setObject(5, date);
+            insert.executeUpdate();
+        }
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try (var closer = dataSource.getConnection()) {
+            closer.setAutoCommit(false);
+            try (var update = closer.prepareStatement("""
+                    UPDATE accounting.fiscal_period SET status = 'CLOSED'
+                     WHERE tenant_id = ? AND ledger_id = ? AND id = ?
+                    """)) {
+                update.setString(1, tenant.value());
+                update.setString(2, ledger.value());
+                update.setString(3, periodId);
+                assertEquals(1, update.executeUpdate());
+            }
+
+            CountDownLatch started = new CountDownLatch(1);
+            Future<JournalEntryId> posting = executor.submit(() -> {
+                started.countDown();
+                return unitOfWork.commit(entry, List.of(), "invoice", "period-close-race")
+                        .await().indefinitely();
+            });
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            // The posting transaction must be blocked on the fiscal-period row lock.
+            Thread.sleep(200);
+            closer.commit();
+
+            assertThrows(Exception.class, () -> posting.get(10, TimeUnit.SECONDS));
+            assertTrue(journals.findById(tenant, ledger, entry.id()).await().indefinitely().isEmpty());
+            assertEquals(0, new BigDecimal("0.00").compareTo(accounts.findById(tenant, ledger, cash.id())
+                    .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
+            try (var connection = dataSource.getConnection();
+                 var query = connection.prepareStatement("""
+                     SELECT COUNT(*) FROM accounting.journal_posting_idempotency
+                      WHERE tenant_id = ? AND ledger_id = ? AND source_type = ? AND source_id = ?
+                     """)) {
+                query.setString(1, tenant.value());
+                query.setString(2, ledger.value());
+                query.setString(3, "invoice");
+                query.setString(4, "period-close-race");
+                try (var rows = query.executeQuery()) {
+                    assertTrue(rows.next());
+                    assertEquals(0, rows.getInt(1), "failed posting must roll back its idempotency reservation");
+                }
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     private static Account account(TenantRef tenant, LedgerId ledger, AccountType type, String code) {
         return Account.reconstitute(AccountId.generate(), tenant, ledger, code, code, null,
                 type, AccountStatus.ACTIVE, Money.zero(Currency.IDR()), null, true, true);

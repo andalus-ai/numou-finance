@@ -17,6 +17,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.*;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.*;
 
 @ApplicationScoped
@@ -62,6 +64,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
                     connection.commit();
                     return duplicate;
                 }
+                lockAndValidateFiscalPeriod(connection, entry);
                 applyLockedAccountBalances(connection, entry);
                 PostgresJournalEntryRepository.saveWithinTransaction(connection, entry);
                 for (OutboxEvent event : events) PostgresOutboxRepository.save(connection, event);
@@ -76,6 +79,39 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
             }
         } catch (SQLException exception) {
             throw new IllegalStateException("Unable to execute atomic journal posting transaction", exception);
+        }
+    }
+
+
+    /**
+     * Locks the fiscal-period row before account rows. FiscalPeriodRepository.save()
+     * uses SELECT ... FOR UPDATE on the same row, so period close and posting
+     * serialize on one database lock. Keep this before account locks to establish
+     * a single lock order for every journal post.
+     */
+    private void lockAndValidateFiscalPeriod(Connection connection, JournalEntry entry) throws SQLException {
+        LocalDate accountingDate = LocalDate.ofInstant(entry.getEntryDate(), ZoneOffset.UTC);
+        String sql = """
+            SELECT period_name, status
+              FROM accounting.fiscal_period
+             WHERE tenant_id = ? AND ledger_id = ?
+               AND start_date <= ? AND end_date >= ?
+             ORDER BY start_date DESC
+             LIMIT 1
+             FOR UPDATE
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, entry.tenantId().value());
+            statement.setString(2, entry.ledgerId().value());
+            statement.setObject(3, accountingDate);
+            statement.setObject(4, accountingDate);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (rows.next() && complianceEngine.getConfiguration().strictPeriodLocking()
+                        && !"OPEN".equals(rows.getString("status"))) {
+                    throw new IllegalStateException("Cannot post entry into closed or locked fiscal period: "
+                            + rows.getString("period_name"));
+                }
+            }
         }
     }
 
