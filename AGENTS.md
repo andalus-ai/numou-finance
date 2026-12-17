@@ -91,3 +91,12 @@ Do not create a second `Money` value object. Shared neutral Money primitives rem
 ## Pull requests
 
 Explain ownership, behavior, data/event/API compatibility, security and tenant implications, tests run, and unresolved risks. Do not merge PRs or make destructive changes without explicit user authorization.
+
+
+### Shared accounting ownership scope — M1.3a
+
+- The canonical four-part accounting ownership tuple is `tech.kayys.numou.accounting.domain.scope.AccountingScope`: tenant, company, ledger and fiscal period.
+- Capability-specific scope names may remain as compatibility wrappers, but must delegate tuple validation and equality data to `AccountingScope`; do not introduce another four-string scope record.
+- A scope value is not authorization. Application services must resolve it from a trusted server-side context/policy. Never trust tenant, company, ledger or period values supplied by an untrusted request body.
+- AR and AP persistence must qualify every read, update and uniqueness boundary by the complete scope. Do not retrofit scope onto legacy AR rows by assigning a default tenant/company/ledger/period.
+- Do not remove compatibility wrappers until their public consumers have been inventoried and migrated.
