@@ -121,18 +121,36 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
     }
 
     private static String fingerprint(JournalEntry entry) {
-        StringBuilder value = new StringBuilder().append(entry.tenantId().value()).append('|')
-                .append(entry.ledgerId().value()).append('|').append(entry.getDescription());
-        entry.getLines().forEach(line -> value.append('|').append(line.accountId().value()).append(':')
-                .append(line.debit().amount().toPlainString()).append(':').append(line.debit().currency().code())
-                .append(':').append(line.credit().amount().toPlainString()).append(':')
-                .append(line.credit().currency().code()).append(':').append(Objects.toString(line.description(), "")));
+        StringBuilder value = new StringBuilder();
+        appendFingerprintField(value, entry.tenantId().value());
+        appendFingerprintField(value, entry.ledgerId().value());
+        appendFingerprintField(value, entry.getDescription());
+        appendFingerprintField(value, entry.getShariaContractType().name());
+        for (JournalEntry.JournalLine line : entry.getLines()) {
+            appendFingerprintField(value, line.accountId().value().toString());
+            appendFingerprintField(value, line.debit().amount().toPlainString());
+            appendFingerprintField(value, line.debit().currency().code());
+            appendFingerprintField(value, line.credit().amount().toPlainString());
+            appendFingerprintField(value, line.credit().currency().code());
+            appendFingerprintField(value, Objects.toString(line.description(), ""));
+            appendFingerprintField(value, line.contractType() == null ? "" : line.contractType().name());
+            appendFingerprintField(value, line.baseDebit().amount().toPlainString());
+            appendFingerprintField(value, line.baseDebit().currency().code());
+            appendFingerprintField(value, line.baseCredit().amount().toPlainString());
+            appendFingerprintField(value, line.baseCredit().currency().code());
+            appendFingerprintField(value, Objects.toString(line.dimensions(), ""));
+        }
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(value.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is unavailable", impossible);
         }
+    }
+
+    private static void appendFingerprintField(StringBuilder target, String field) {
+        String normalized = Objects.toString(field, "");
+        target.append(normalized.length()).append(':').append(normalized);
     }
 
     private void applyLockedAccountBalances(Connection connection, JournalEntry entry) throws SQLException {
