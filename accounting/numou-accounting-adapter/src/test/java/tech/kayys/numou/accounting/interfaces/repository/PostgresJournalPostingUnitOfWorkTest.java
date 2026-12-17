@@ -119,8 +119,8 @@ class PostgresJournalPostingUnitOfWorkTest {
                 .await().indefinitely();
         assertEquals(first.id(), original);
         assertEquals(first.id(), duplicate);
-        assertEquals(new BigDecimal("100.00"), accounts.findById(tenant, ledger, cash.id())
-                .await().indefinitely().orElseThrow().getCurrentBalance().amount());
+        assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
+                .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
         assertTrue(journals.findById(tenant, ledger, replay.id()).await().indefinitely().isEmpty());
     }
 
