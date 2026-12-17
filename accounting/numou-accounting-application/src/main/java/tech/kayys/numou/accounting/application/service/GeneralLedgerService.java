@@ -14,7 +14,7 @@ import java.util.Objects;
  * no repository access or posting algorithm.
  */
 @Deprecated(forRemoval = false)
-public final class GeneralLedgerService {
+public class GeneralLedgerService {
     private final JournalPostingService postingService;
 
     public GeneralLedgerService(JournalPostingService postingService) {
