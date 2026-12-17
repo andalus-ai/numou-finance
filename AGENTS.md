@@ -91,3 +91,21 @@ Do not create a second `Money` value object. Shared neutral Money primitives rem
 ## Pull requests
 
 Explain ownership, behavior, data/event/API compatibility, security and tenant implications, tests run, and unresolved risks. Do not merge PRs or make destructive changes without explicit user authorization.
+
+
+### Shared accounting ownership scope — M1.3a
+
+- The canonical four-part accounting ownership tuple is `tech.kayys.numou.accounting.domain.scope.AccountingScope`: tenant, company, ledger and fiscal period.
+- Capability-specific scope names may remain as compatibility wrappers, but must delegate tuple validation and equality data to `AccountingScope`; do not introduce another four-string scope record.
+- A scope value is not authorization. Application services must resolve it from a trusted server-side context/policy. Never trust tenant, company, ledger or period values supplied by an untrusted request body.
+- AR and AP persistence must qualify every read, update and uniqueness boundary by the complete scope. Do not retrofit scope onto legacy AR rows by assigning a default tenant/company/ledger/period.
+- Do not remove compatibility wrappers until their public consumers have been inventoried and migrated.
+
+
+### Full accounting scope resolution — M1.3b
+
+- Application services that need ownership scope depend on `AccountingScopeProvider.requireScope()`, returning the canonical `AccountingScope`.
+- The provider must resolve tenant, company, ledger and fiscal period from a verified server-side execution context and enforce authorization; it must fail closed for missing or inconsistent dimensions.
+- Do not implement a CDI provider by combining tenant context with guessed/default company, primary ledger or inferred fiscal period.
+- Reconcile `TenantContext` and `RequestContextHolder` through the shared Foundation context pipeline before adding another request-context abstraction.
+- Do not migrate AR ID-only repository contracts until the complete trusted resolver exists; otherwise callers will fabricate scope or introduce unsafe fallbacks.
