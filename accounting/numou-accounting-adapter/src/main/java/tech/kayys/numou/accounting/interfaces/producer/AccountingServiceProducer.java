@@ -83,7 +83,6 @@ public class AccountingServiceProducer {
             FiscalPeriodRepository periodRepo,
             OutboxRepository outboxRepo,
             ProjectionRegistry projectionRegistry,
-            AccountingComplianceEngine complianceEngine,
             JournalPostingService postingService
     ) {
         DefaultCommandBus bus = new DefaultCommandBus();
