@@ -80,7 +80,6 @@ public class AccountingServiceProducer {
     public CommandBus commandBus(
             JournalEntryRepository journalRepo,
             AccountRepository accountRepo,
-            FiscalPeriodRepository periodRepo,
             OutboxRepository outboxRepo,
             ProjectionRegistry projectionRegistry,
             JournalPostingService postingService
