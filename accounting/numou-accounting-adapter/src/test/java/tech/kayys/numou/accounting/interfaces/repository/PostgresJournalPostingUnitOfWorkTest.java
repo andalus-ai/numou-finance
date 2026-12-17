@@ -24,6 +24,11 @@ import tech.kayys.numou.foundation.domain.valueobject.Money;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -121,6 +126,58 @@ class PostgresJournalPostingUnitOfWorkTest {
         assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
         assertTrue(journals.findById(tenant, ledger, replay.id()).await().indefinitely().isEmpty());
+    }
+
+    @Test
+    void concurrentDuplicateSourceCommitsOnlyOneJournal() throws Exception {
+        TenantRef tenant = TenantRef.of("tenant-concurrent-idempotency");
+        LedgerId ledger = LedgerId.of("primary");
+        Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
+        Account revenue = account(tenant, ledger, AccountType.REVENUE, "4000");
+        accounts.save(cash).await().indefinitely();
+        accounts.save(revenue).await().indefinitely();
+        JournalEntry first = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        JournalEntry second = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        OutboxEvent firstEvent = OutboxEvent.of("JournalEntry", first.id().value().toString(),
+                "JournalEntryPosted", tenant, ledger, "{\"eventType\":\"JournalEntryPosted\"}");
+        OutboxEvent secondEvent = OutboxEvent.of("JournalEntry", second.id().value().toString(),
+                "JournalEntryPosted", tenant, ledger, "{\"eventType\":\"JournalEntryPosted\"}");
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<JournalEntryId> one = executor.submit(() -> {
+                start.await();
+                return unitOfWork.commit(first, List.of(firstEvent), "invoice", "invoice-concurrent")
+                        .await().indefinitely();
+            });
+            Future<JournalEntryId> two = executor.submit(() -> {
+                start.await();
+                return unitOfWork.commit(second, List.of(secondEvent), "invoice", "invoice-concurrent")
+                        .await().indefinitely();
+            });
+            start.countDown();
+            JournalEntryId firstResult = one.get(30, TimeUnit.SECONDS);
+            JournalEntryId secondResult = two.get(30, TimeUnit.SECONDS);
+            assertEquals(firstResult, secondResult);
+            assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
+                    .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
+            assertEquals(1, countJournalsForTenant(tenant, ledger));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private int countJournalsForTenant(TenantRef tenant, LedgerId ledger) throws Exception {
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement(
+                     "SELECT COUNT(*) FROM accounting.journal_entry WHERE tenant_id = ? AND ledger_id = ?")) {
+            statement.setString(1, tenant.value());
+            statement.setString(2, ledger.value());
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                return rows.getInt(1);
+            }
+        }
     }
 
     @Test
