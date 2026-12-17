@@ -1,19 +1,24 @@
 package tech.kayys.numou.accounting.domain.ap;
 
-import java.util.Objects;
+import tech.kayys.numou.accounting.domain.scope.AccountingScope;
 
-/** Immutable accounting ownership scope for a supplier invoice. */
-public record VendorInvoiceScope(String tenantId, String companyId, String ledgerId, String periodId) {
+/**
+ * Compatibility name for the accounting ownership scope of a vendor invoice.
+ * The shared tuple and its validation are owned by Accounting Domain.
+ */
+public record VendorInvoiceScope(AccountingScope accountingScope) {
     public VendorInvoiceScope {
-        tenantId = required(tenantId, "tenantId");
-        companyId = required(companyId, "companyId");
-        ledgerId = required(ledgerId, "ledgerId");
-        periodId = required(periodId, "periodId");
+        if (accountingScope == null) {
+            throw new NullPointerException("accountingScope");
+        }
     }
 
-    private static String required(String value, String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isBlank()) throw new IllegalArgumentException(name + " must not be blank");
-        return value;
+    public VendorInvoiceScope(String tenantId, String companyId, String ledgerId, String periodId) {
+        this(new AccountingScope(tenantId, companyId, ledgerId, periodId));
     }
+
+    public String tenantId() { return accountingScope.tenantId(); }
+    public String companyId() { return accountingScope.companyId(); }
+    public String ledgerId() { return accountingScope.ledgerId(); }
+    public String periodId() { return accountingScope.periodId(); }
 }
