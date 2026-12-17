@@ -118,8 +118,9 @@ def main() -> int:
                 else:
                     queue.append(module_pom)
 
-    # A POM not reachable from the root reactor is likely a forgotten or
-    # intentionally parked module. Report it as an error so the decision is explicit.
+    # POMs retained in this repository but owned by other bounded contexts or
+    # awaiting a separate migration must be explicitly parked, never built as
+    # part of the Finance reactor or advertised by the Finance BOM.
     parked_poms = {
         "common/numou-finance-reporting/pom.xml":
             "legacy Billing API imports; intentionally excluded until its API migration is complete",
@@ -128,7 +129,19 @@ def main() -> int:
         "payment/numou-payment-util/pom.xml":
             "legacy payment model, tenant and transaction API imports; Java 25 properties also exceed the JDK 21 repository baseline",
         "accounting/numou-accounting-local-integrations/pom.xml":
-            "depends on unpublished Project, Budget and Inventory application/adapter artifacts; retained as opt-in composition source until stable public contracts are available"
+            "depends on unpublished Project, Budget and Inventory application/adapter artifacts; retained as opt-in composition source until stable public contracts are available",
+        "subscription/pom.xml":
+            "Commerce-owned subscription capability with numou-commerce parent; retained pending extraction to the Commerce repository",
+        "subscription/numou-subscription-adapter/pom.xml":
+            "Commerce-owned subscription adapter; retained pending extraction to the Commerce repository",
+        "subscription/numou-subscription-application/pom.xml":
+            "Commerce-owned subscription application; retained pending extraction to the Commerce repository",
+        "subscription/numou-subscription-core/pom.xml":
+            "legacy subscription core artifact outside the current Commerce subscription reactor; retained pending consolidation and extraction",
+        "subscription/numou-subscription-domain/pom.xml":
+            "Commerce-owned subscription domain; retained pending extraction to the Commerce repository",
+        "subscription/numou-subscription-spi/pom.xml":
+            "Commerce-owned subscription SPI; retained pending extraction to the Commerce repository",
     }
     for candidate in ROOT.rglob("pom.xml"):
         if ".git" in candidate.parts or candidate.resolve() in visited:

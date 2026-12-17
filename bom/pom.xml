@@ -172,11 +172,6 @@
             </dependency>
             <dependency>
                 <groupId>tech.kayys.numou</groupId>
-                <artifactId>numou-subscription-core</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tech.kayys.numou</groupId>
                 <artifactId>numou-tax-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
