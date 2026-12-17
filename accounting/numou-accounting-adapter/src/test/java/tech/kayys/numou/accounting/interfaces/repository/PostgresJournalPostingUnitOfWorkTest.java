@@ -59,7 +59,7 @@ class PostgresJournalPostingUnitOfWorkTest {
         unitOfWork = new PostgresJournalPostingUnitOfWork(dataSource, new AccountingComplianceEngine());
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
             statement.executeUpdate("TRUNCATE TABLE accounting.journal_line, accounting.journal_entry, "
-                    + "accounting.outbox_event, accounting.chart_of_accounts CASCADE");
+                    + "accounting.outbox_event, accounting.journal_posting_idempotency, accounting.chart_of_accounts CASCADE");
         }
     }
 
@@ -76,7 +76,8 @@ class PostgresJournalPostingUnitOfWorkTest {
         OutboxEvent event = OutboxEvent.of("JournalEntry", entry.id().value().toString(),
                 "JournalEntryPosted", tenant, ledger, "{\"eventType\":\"JournalEntryPosted\"}");
 
-        unitOfWork.commit(entry, List.of(event)).await().indefinitely();
+        assertEquals(entry.id(), unitOfWork.commit(entry, List.of(event), "invoice", "invoice-100").await().indefinitely());
+        assertEquals(entry.id(), unitOfWork.commit(entry, List.of(event), "invoice", "invoice-100").await().indefinitely());
 
         assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
@@ -98,6 +99,51 @@ class PostgresJournalPostingUnitOfWorkTest {
     }
 
     @Test
+    @Test
+    void duplicateSourceDoesNotApplyBalancesTwice() {
+        TenantRef tenant = TenantRef.of("tenant-idempotent");
+        LedgerId ledger = LedgerId.of("primary");
+        Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
+        Account revenue = account(tenant, ledger, AccountType.REVENUE, "4000");
+        accounts.save(cash).await().indefinitely();
+        accounts.save(revenue).await().indefinitely();
+        JournalEntry first = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        JournalEntry replay = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        OutboxEvent firstEvent = OutboxEvent.of("JournalEntry", first.id().value().toString(),
+                "JournalEntryPosted", tenant, ledger, "{\"eventType\":\"JournalEntryPosted\"}");
+        OutboxEvent replayEvent = OutboxEvent.of("JournalEntry", replay.id().value().toString(),
+                "JournalEntryPosted", tenant, ledger, "{\"eventType\":\"JournalEntryPosted\"}");
+        JournalEntryId original = unitOfWork.commit(first, List.of(firstEvent), "invoice", "invoice-duplicate")
+                .await().indefinitely();
+        JournalEntryId duplicate = unitOfWork.commit(replay, List.of(replayEvent), "invoice", "invoice-duplicate")
+                .await().indefinitely();
+        assertEquals(first.id(), original);
+        assertEquals(first.id(), duplicate);
+        assertEquals(new BigDecimal("100.00"), accounts.findById(tenant, ledger, cash.id())
+                .await().indefinitely().orElseThrow().getCurrentBalance().amount());
+        assertTrue(journals.findById(tenant, ledger, replay.id()).await().indefinitely().isEmpty());
+    }
+
+    @Test
+    void sameSourceWithDifferentPayloadIsRejected() {
+        TenantRef tenant = TenantRef.of("tenant-conflict");
+        LedgerId ledger = LedgerId.of("primary");
+        Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
+        Account revenue = account(tenant, ledger, AccountType.REVENUE, "4000");
+        accounts.save(cash).await().indefinitely();
+        accounts.save(revenue).await().indefinitely();
+        JournalEntry first = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        JournalEntry changed = new JournalEntry(JournalEntryId.generate(), tenant, ledger,
+                "JE-CONFLICT", Instant.now(), "Different payload for same source");
+        Money amount = Money.of(new BigDecimal("200.00"), Currency.IDR());
+        changed.addLine(cash.id(), amount, Money.zero(Currency.IDR()), "Cash debit");
+        changed.addLine(revenue.id(), Money.zero(Currency.IDR()), amount, "Revenue credit");
+        changed.post("integration-test");
+        unitOfWork.commit(first, List.of(), "invoice", "invoice-conflict").await().indefinitely();
+        assertThrows(RuntimeException.class, () ->
+                unitOfWork.commit(changed, List.of(), "invoice", "invoice-conflict").await().indefinitely());
+    }
+
     void outboxFailureRollsBackAccountAndJournalWrites() {
         TenantRef tenant = TenantRef.of("tenant-rollback");
         LedgerId ledger = LedgerId.of("primary");
@@ -111,7 +157,7 @@ class PostgresJournalPostingUnitOfWorkTest {
                 "JournalEntryPosted", tenant, ledger, "not-json");
 
         assertThrows(RuntimeException.class,
-                () -> unitOfWork.commit(entry, List.of(invalidJson)).await().indefinitely());
+                () -> unitOfWork.commit(entry, List.of(invalidJson), "invoice", "invoice-rollback").await().indefinitely());
 
         assertEquals(0, BigDecimal.ZERO.compareTo(accounts.findById(tenant, ledger, cash.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
