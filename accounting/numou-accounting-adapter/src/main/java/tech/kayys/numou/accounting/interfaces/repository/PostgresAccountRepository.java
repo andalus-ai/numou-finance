@@ -38,7 +38,7 @@ public final class PostgresAccountRepository implements AccountRepository {
               FROM accounting.chart_of_accounts
             """;
 
-    private static final String UPSERT = """
+    static final String UPSERT = """
             INSERT INTO accounting.chart_of_accounts
                 (id, tenant_id, ledger_id, account_code, account_name, description,
                  account_type, status, currency, current_balance, parent_account_id,
@@ -180,7 +180,41 @@ public final class PostgresAccountRepository implements AccountRepository {
         }
     }
 
-    private static Account read(ResultSet row) throws SQLException {
+    static Optional<Account> findByIdForUpdate(Connection connection, TenantRef tenantId, LedgerId ledgerId, AccountId id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                SELECT_COLUMNS + " WHERE tenant_id = ? AND ledger_id = ? AND id = ? FOR UPDATE")) {
+            statement.setString(1, tenantId.value());
+            statement.setString(2, ledgerId.value());
+            statement.setString(3, id.value().toString());
+            try (ResultSet row = statement.executeQuery()) {
+                return row.next() ? Optional.of(read(row)) : Optional.empty();
+            }
+        }
+    }
+
+    static void save(Connection connection, Account account) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(UPSERT)) {
+            statement.setString(1, account.id().value().toString());
+            statement.setString(2, account.tenantId().value());
+            statement.setString(3, account.ledgerId().value());
+            statement.setString(4, account.getAccountNumber());
+            statement.setString(5, account.getName());
+            statement.setString(6, account.getDescription());
+            statement.setString(7, account.getAccountType().name());
+            statement.setString(8, account.getStatus().name());
+            statement.setString(9, account.getCurrentBalance().currency().code());
+            statement.setBigDecimal(10, account.getCurrentBalance().amount());
+            if (account.getParentAccountId() == null) statement.setNull(11, java.sql.Types.VARCHAR);
+            else statement.setString(11, account.getParentAccountId().value().toString());
+            statement.setBoolean(12, account.isActive());
+            statement.setBoolean(13, account.isShariaCompliant());
+            if (statement.executeUpdate() != 1) {
+                throw new IllegalStateException("Account ID already belongs to a different tenant or ledger");
+            }
+        }
+    }
+
+    static Account read(ResultSet row) throws SQLException {
         String parentId = row.getString("parent_account_id");
         return Account.reconstitute(
                 AccountId.of(row.getString("id")),

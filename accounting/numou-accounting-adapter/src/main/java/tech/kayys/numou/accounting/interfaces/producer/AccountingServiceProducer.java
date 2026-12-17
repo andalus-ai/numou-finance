@@ -28,6 +28,7 @@ import tech.kayys.numou.accounting.application.port.AccountRepository;
 import tech.kayys.numou.accounting.application.port.FiscalPeriodRepository;
 import tech.kayys.numou.accounting.application.port.FixedAssetRepository;
 import tech.kayys.numou.accounting.application.port.JournalEntryRepository;
+import tech.kayys.numou.accounting.application.port.JournalPostingUnitOfWork;
 import tech.kayys.numou.accounting.application.projection.ProjectionRegistry;
 import tech.kayys.numou.accounting.application.projection.TrialBalanceProjection;
 import tech.kayys.numou.accounting.application.rule.DeclarativeRuleEngine;
@@ -83,10 +84,11 @@ public class AccountingServiceProducer {
             OutboxRepository outboxRepo,
             ProjectionRegistry projectionRegistry,
             AccountingComplianceEngine complianceEngine,
-            ComplianceRulePipeline rulePipeline
+            ComplianceRulePipeline rulePipeline,
+            JournalPostingUnitOfWork postingUnitOfWork
     ) {
         DefaultCommandBus bus = new DefaultCommandBus();
-        JournalPostingService postingService = new JournalPostingService(journalRepo, accountRepo, periodRepo, outboxRepo, projectionRegistry, complianceEngine, rulePipeline);
+        JournalPostingService postingService = new JournalPostingService(periodRepo, postingUnitOfWork, complianceEngine, rulePipeline);
         bus.registerHandler(PostJournalEntryCommand.class, new PostJournalEntryHandler(postingService));
         bus.registerHandler(ApproveJournalEntryCommand.class, new ApproveJournalEntryHandler(journalRepo, outboxRepo));
         bus.registerHandler(ReverseJournalEntryCommand.class, new ReverseJournalEntryHandler(journalRepo, accountRepo, outboxRepo, projectionRegistry));
