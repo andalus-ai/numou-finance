@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.accounting.application.api.command.PostJournalEntryCommand;
+import tech.kayys.numou.accounting.application.compliance.ComplianceRulePipeline;
 import tech.kayys.numou.accounting.application.port.*;
 import tech.kayys.numou.accounting.domain.compliance.ComplianceConfiguration;
 import tech.kayys.numou.accounting.domain.identifier.*;
@@ -201,6 +202,7 @@ class GeneralLedgerAndReportingServiceTest {
 
         JournalEntryId jeId = glService.postJournalEntry(cmd).await().atMost(Duration.ofSeconds(5));
         assertNotNull(jeId);
+        assertTrue(journalStore.containsKey(jeId), "legacy facade must persist through the canonical posting unit of work");
 
         // Verify account balances
         assertEquals(Money.of(new java.math.BigDecimal("500.00"), usd), accountStore.get(cashId).getCurrentBalance());
