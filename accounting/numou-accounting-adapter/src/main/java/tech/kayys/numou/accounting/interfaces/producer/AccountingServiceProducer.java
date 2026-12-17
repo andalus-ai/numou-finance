@@ -84,11 +84,9 @@ public class AccountingServiceProducer {
             OutboxRepository outboxRepo,
             ProjectionRegistry projectionRegistry,
             AccountingComplianceEngine complianceEngine,
-            ComplianceRulePipeline rulePipeline,
-            JournalPostingUnitOfWork postingUnitOfWork
+            JournalPostingService postingService
     ) {
         DefaultCommandBus bus = new DefaultCommandBus();
-        JournalPostingService postingService = new JournalPostingService(periodRepo, postingUnitOfWork, complianceEngine, rulePipeline);
         bus.registerHandler(PostJournalEntryCommand.class, new PostJournalEntryHandler(postingService));
         bus.registerHandler(ApproveJournalEntryCommand.class, new ApproveJournalEntryHandler(journalRepo, outboxRepo));
         bus.registerHandler(ReverseJournalEntryCommand.class, new ReverseJournalEntryHandler(journalRepo, accountRepo, outboxRepo, projectionRegistry));
@@ -110,13 +108,19 @@ public class AccountingServiceProducer {
 
     @Produces
     @ApplicationScoped
-    public GeneralLedgerService generalLedgerService(
-            AccountRepository accountRepo,
-            JournalEntryRepository journalRepo,
+    public JournalPostingService journalPostingService(
             FiscalPeriodRepository periodRepo,
-            AccountingComplianceEngine complianceEngine
+            JournalPostingUnitOfWork postingUnitOfWork,
+            AccountingComplianceEngine complianceEngine,
+            ComplianceRulePipeline rulePipeline
     ) {
-        return new GeneralLedgerService(accountRepo, journalRepo, periodRepo, complianceEngine);
+        return new JournalPostingService(periodRepo, postingUnitOfWork, complianceEngine, rulePipeline);
+    }
+
+    @Produces
+    @ApplicationScoped
+    public GeneralLedgerService generalLedgerService(JournalPostingService postingService) {
+        return new GeneralLedgerService(postingService);
     }
 
     @Produces
