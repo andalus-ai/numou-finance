@@ -153,7 +153,7 @@ class GeneralLedgerAndReportingServiceTest {
         };
 
         complianceEngine = new AccountingComplianceEngine(ComplianceConfiguration.ifrsDefault());
-        JournalPostingUnitOfWork testUnitOfWork = (entry, events) -> Uni.createFrom().item(() -> {
+        JournalPostingUnitOfWork testUnitOfWork = (entry, events, sourceType, sourceId) -> Uni.createFrom().item(() -> {
             for (JournalEntry.JournalLine line : entry.getLines()) {
                 Account account = accountStore.get(line.accountId());
                 if (account == null) throw new IllegalArgumentException("Account not found: " + line.accountId());
@@ -161,7 +161,7 @@ class GeneralLedgerAndReportingServiceTest {
                 if (line.credit().isPositive()) account.credit(line.credit());
             }
             journalStore.put(entry.id(), entry);
-            return (Void) null;
+            return entry.id();
         });
         JournalPostingService postingService = new JournalPostingService(
                 fiscalPeriodRepository, testUnitOfWork, complianceEngine, new ComplianceRulePipeline());
