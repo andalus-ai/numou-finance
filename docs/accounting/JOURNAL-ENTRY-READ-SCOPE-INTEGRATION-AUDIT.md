@@ -10,18 +10,18 @@ The journal persistence boundary already has the correct production direction:
 
 - `JournalEntryRepository` exposes scoped overloads accepting `TenantRef` and `LedgerId`.
 - `PostgresJournalEntryRepository` implements those overloads with both `tenant_id = ?` and `ledger_id = ?` predicates.
-- The PostgreSQL adapter deliberately rejects the legacy unscoped `findAll()` and `findById(id)` methods.
+- The PostgreSQL adapter deliberately rejects legacy unscoped `findAll()` and `findById(id)`.
 - The in-memory adapter implements scoped reads, and its scope test covers cross-tenant and cross-ledger isolation.
 
-However, `JournalEntryResource` still calls the unscoped methods for both list and detail endpoints. This makes the production REST read path fail rather than leak data, but it is not a usable implementation.
+However, `JournalEntryResource` still calls the unscoped methods for list and detail endpoints. The production REST read path therefore fails closed rather than leaking data, but it is unusable.
 
 ## Trusted context available today
 
-The Finance adapter already has `RequestContextApProvider`, which bridges the shared Foundation `RequestContextHolder` to the AP request-context port. It checks `tenantVerified()` and requires nonblank tenant and actor identifiers.
+Finance already has `RequestContextApProvider`, bridging Foundation's `RequestContextHolder` to AP's request-context port. It requires `tenantVerified()` and nonblank tenant and actor identifiers.
 
-The shared `RequestContextHolder` currently exposes verified tenant, actor, correlation ID, and request ID. It does **not** expose a ledger ID or a verified ledger authorization decision.
+The shared `RequestContextHolder` exposes verified tenant, actor, correlation ID, and request ID. It does **not** expose a ledger ID or a verified ledger authorization decision.
 
-Therefore, the REST adapter must not invent a ledger from an untrusted header/query parameter and treat that value as authorized. Nor should it silently default every request to `LedgerId.primary()`: users and services may legitimately have access to multiple ledgers, and a default could return the wrong ledger's records.
+The REST adapter must not treat an untrusted header/query parameter as proof of ledger authorization. It must also not silently default every request to `LedgerId.primary()`: principals may have access to multiple ledgers and a default can select the wrong ledger.
 
 ## Required design
 
@@ -42,7 +42,7 @@ The ledger selector may eventually be carried in a trusted request-context exten
 3. Change `GET /api/v1/accounting/journal-entries` to call `findAll(tenant, ledger)`.
 4. Change `GET /api/v1/accounting/journal-entries/{id}` to call `findById(tenant, ledger, id)`. Return 404 for records outside the resolved scope, avoiding cross-tenant existence disclosure.
 5. Keep unscoped repository methods deprecated and disabled in production; remove them only after all consumers are migrated.
-6. Apply the same resolved scope to journal read/export/report endpoints as they are audited. Do not broaden this PR into unrelated posting-command authorization.
+6. Apply the same resolved scope to journal read/export/report endpoints as they are audited. Do not broaden this work into unrelated posting-command authorization.
 
 ## Acceptance tests
 
@@ -58,11 +58,11 @@ The ledger selector may eventually be carried in a trusted request-context exten
 
 ## Non-goals
 
-- Do not change journal posting, approval, reversal, or persistence schema.
-- Do not introduce a new tenant identity model.
-- Do not make the ledger ID a client-trusted authorization claim.
-- Do not duplicate identity, tenant membership, or access-control policy inside Finance.
+- No journal posting, approval, reversal, or persistence-schema changes.
+- No new tenant identity model.
+- No client-trusted ledger authorization claim.
+- No duplicated identity, tenant membership, or access-control policy inside Finance.
 
 ## Verification
 
-This is a documentation-only audit. No Java source, database migration, Maven reactor, or runtime behavior is changed. Maven tests are not applicable to this documentation-only change; runtime implementation must include the acceptance tests above and pass the Finance CI reactor.
+Documentation-only. No Java source, migration, Maven reactor, or runtime behavior is changed. Runtime implementation must include the acceptance tests above and pass the Finance CI reactor.
