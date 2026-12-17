@@ -90,7 +90,7 @@ public final class JournalPostingService {
                                     accountingEvent.ledgerId(), eventPayload(accountingEvent)));
                         }
                     }
-                    return unitOfWork.commit(entry, List.copyOf(events)).replace(entryId);
+                    return unitOfWork.commit(entry, List.copyOf(events), command.sourceType(), command.sourceId());
                 });
     }
 
