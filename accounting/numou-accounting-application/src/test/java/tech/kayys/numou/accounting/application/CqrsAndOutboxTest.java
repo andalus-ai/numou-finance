@@ -123,6 +123,7 @@ class CqrsAndOutboxTest {
         ComplianceRulePipeline pipeline = new ComplianceRulePipeline();
 
         JournalPostingUnitOfWork postingUnitOfWork = (entry, events) -> {
+            // Validate the full write set before mutating any in-memory state.
             for (JournalEntry.JournalLine line : entry.getLines()) {
                 Account account = accounts.get(line.accountId());
                 if (account == null
@@ -131,6 +132,9 @@ class CqrsAndOutboxTest {
                     return Uni.createFrom().failure(
                             new IllegalArgumentException("Account not found in journal scope: " + line.accountId()));
                 }
+            }
+            for (JournalEntry.JournalLine line : entry.getLines()) {
+                Account account = accounts.get(line.accountId());
                 if (line.debit().isPositive()) account.debit(line.debit());
                 if (line.credit().isPositive()) account.credit(line.credit());
             }
