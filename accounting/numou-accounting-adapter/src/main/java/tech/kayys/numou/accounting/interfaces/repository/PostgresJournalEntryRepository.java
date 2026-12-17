@@ -155,26 +155,7 @@ public final class PostgresJournalEntryRepository implements JournalEntryReposit
                 boolean previousAutoCommit = connection.getAutoCommit();
                 connection.setAutoCommit(false);
                 try {
-                    String existingStatus = findStatusForUpdate(connection, entry);
-                    if ("POSTED".equals(existingStatus) && entry.getStatus() == JournalEntry.EntryStatus.REVERSED) {
-                        updateReversal(connection, entry);
-                    } else {
-                        int affected = writeHeader(connection, entry);
-                        if (affected != 1) {
-                            throw new IllegalStateException(
-                                    "Journal entry ID is owned by another scope or the entry is immutable: " + entry.id());
-                        }
-                        if (existingStatus == null || "DRAFT".equals(existingStatus)) {
-                            try (PreparedStatement delete = connection.prepareStatement(
-                                    "DELETE FROM accounting.journal_line WHERE tenant_id = ? AND ledger_id = ? AND journal_id = ?")) {
-                                delete.setString(1, entry.tenantId().value());
-                                delete.setString(2, entry.ledgerId().value());
-                                delete.setString(3, entry.id().value().toString());
-                                delete.executeUpdate();
-                            }
-                            writeLines(connection, entry);
-                        }
-                    }
+                    saveWithinTransaction(connection, entry);
                     connection.commit();
                     return (Void) null;
                 } catch (Exception exception) {
@@ -188,29 +169,6 @@ public final class PostgresJournalEntryRepository implements JournalEntryReposit
                 throw storageFailure("save journal entry " + entry.id(), entry.tenantId(), entry.ledgerId(), exception);
             }
         }).runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
-    }
-
-    static void saveWithinTransaction(Connection connection, JournalEntry entry) throws SQLException {
-        String existingStatus = findStatusForUpdate(connection, entry);
-        if ("POSTED".equals(existingStatus) && entry.getStatus() == JournalEntry.EntryStatus.REVERSED) {
-            updateReversal(connection, entry);
-            return;
-        }
-        int affected = writeHeader(connection, entry);
-        if (affected != 1) {
-            throw new IllegalStateException(
-                    "Journal entry ID is owned by another scope or the entry is immutable: " + entry.id());
-        }
-        if (existingStatus == null || "DRAFT".equals(existingStatus)) {
-            try (PreparedStatement delete = connection.prepareStatement(
-                    "DELETE FROM accounting.journal_line WHERE tenant_id = ? AND ledger_id = ? AND journal_id = ?")) {
-                delete.setString(1, entry.tenantId().value());
-                delete.setString(2, entry.ledgerId().value());
-                delete.setString(3, entry.id().value().toString());
-                delete.executeUpdate();
-            }
-            writeLines(connection, entry);
-        }
     }
 
     private Optional<JournalEntry> queryOne(TenantRef tenantId, LedgerId ledgerId, JournalEntryId id) {
