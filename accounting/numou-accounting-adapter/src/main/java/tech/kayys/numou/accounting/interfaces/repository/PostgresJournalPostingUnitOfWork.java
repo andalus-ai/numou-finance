@@ -6,6 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import tech.kayys.numou.accounting.application.outbox.OutboxEvent;
 import tech.kayys.numou.accounting.application.port.JournalPostingUnitOfWork;
+import tech.kayys.numou.accounting.application.service.AccountingComplianceEngine;
 import tech.kayys.numou.accounting.domain.identifier.AccountId;
 import tech.kayys.numou.accounting.domain.ledger.LedgerId;
 import tech.kayys.numou.accounting.domain.model.Account;
@@ -31,10 +32,12 @@ import java.util.Objects;
 @ApplicationScoped
 public final class PostgresJournalPostingUnitOfWork implements JournalPostingUnitOfWork {
     private final DataSource dataSource;
+    private final AccountingComplianceEngine complianceEngine;
 
     @Inject
-    public PostgresJournalPostingUnitOfWork(DataSource dataSource) {
+    public PostgresJournalPostingUnitOfWork(DataSource dataSource, AccountingComplianceEngine complianceEngine) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this.complianceEngine = Objects.requireNonNull(complianceEngine, "complianceEngine");
     }
 
     @Override
@@ -103,6 +106,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
                     connection, entry.tenantId(), entry.ledgerId(), accountId)
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Account not found in tenant/ledger scope: " + accountId));
+            complianceEngine.validateAccount(account);
             lockedAccounts.put(accountId.value().toString(), account);
         }
 
