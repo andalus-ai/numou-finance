@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 /**
  * Canonical journal-posting use case. All durable writes are delegated to the
@@ -85,10 +87,17 @@ public final class JournalPostingService {
                         if (event instanceof AccountingEvent accountingEvent) {
                             events.add(OutboxEvent.of("JournalEntry", entryId.value().toString(),
                                     accountingEvent.eventType(), accountingEvent.tenantId(),
-                                    accountingEvent.ledgerId(), accountingEvent.toString()));
+                                    accountingEvent.ledgerId(), eventPayload(accountingEvent)));
                         }
                     }
                     return unitOfWork.commit(entry, List.copyOf(events)).replace(entryId);
                 });
+    }
+
+    private static String eventPayload(AccountingEvent event) {
+        String encoded = Base64.getEncoder().encodeToString(
+                event.toString().getBytes(StandardCharsets.UTF_8));
+        return "{\"eventType\":\"" + event.eventType()
+                + "\",\"payloadBase64\":\"" + encoded + "\"}";
     }
 }
