@@ -99,7 +99,6 @@ class PostgresJournalPostingUnitOfWorkTest {
     }
 
     @Test
-    @Test
     void duplicateSourceDoesNotApplyBalancesTwice() {
         TenantRef tenant = TenantRef.of("tenant-idempotent");
         LedgerId ledger = LedgerId.of("primary");
@@ -144,6 +143,7 @@ class PostgresJournalPostingUnitOfWorkTest {
                 unitOfWork.commit(changed, List.of(), "invoice", "invoice-conflict").await().indefinitely());
     }
 
+    @Test
     void outboxFailureRollsBackAccountAndJournalWrites() {
         TenantRef tenant = TenantRef.of("tenant-rollback");
         LedgerId ledger = LedgerId.of("primary");
