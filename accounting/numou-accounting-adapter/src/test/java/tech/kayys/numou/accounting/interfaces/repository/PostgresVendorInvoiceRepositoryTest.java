@@ -55,8 +55,9 @@ class PostgresVendorInvoiceRepositoryTest {
         assertEquals(invoice.id(), loaded.id());
         assertEquals(invoice.scope(), loaded.scope());
         assertEquals(invoice.vendorId(), loaded.vendorId());
-        assertEquals(invoice.lines(), loaded.lines());
-        assertEquals(new BigDecimal("120.00"), loaded.totalAmount());
+        assertEquals(invoice.lines().size(), loaded.lines().size());
+        assertLineAmountsEqual(invoice.lines().get(0), loaded.lines().get(0));
+        assertEquals(0, new BigDecimal("120.00").compareTo(loaded.totalAmount()));
         assertTrue(loaded.domainEvents().isEmpty());
 
         loaded.post("2000-AP", "1300-TAX");
@@ -98,6 +99,14 @@ class PostgresVendorInvoiceRepositoryTest {
         assertThrows(IllegalStateException.class, () -> repository.save(staleDraft));
         assertEquals(VendorInvoiceStatus.POSTED,
                 repository.find("tenant-a", invoice.id()).orElseThrow().status());
+    }
+
+    private static void assertLineAmountsEqual(VendorInvoiceLine expected, VendorInvoiceLine actual) {
+        assertEquals(expected.accountCode(), actual.accountCode());
+        assertEquals(expected.description(), actual.description());
+        // PostgreSQL NUMERIC may return a different scale; monetary equality is numeric, not BigDecimal scale equality.
+        assertEquals(0, expected.netAmount().compareTo(actual.netAmount()), "net amount");
+        assertEquals(0, expected.taxAmount().compareTo(actual.taxAmount()), "tax amount");
     }
 
     private static VendorInvoice invoice(String tenant, String company, String ledger, String period, String ref) {
