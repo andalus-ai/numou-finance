@@ -78,29 +78,9 @@ public final class PostgresOutboxRepository implements OutboxRepository {
     @Override
     public Uni<Void> save(OutboxEvent event) {
         Objects.requireNonNull(event, "event");
-        TenantRef tenantId = Objects.requireNonNull(event.tenantId(),
-                "outbox event tenantId is required");
-        LedgerId ledgerId = Objects.requireNonNull(event.ledgerId(),
-                "outbox event ledgerId is required");
-        Objects.requireNonNull(event.payload(), "outbox event payload is required");
-
         return Uni.createFrom().item(() -> {
-            try (Connection connection = dataSource.getConnection();
-                 PreparedStatement statement = connection.prepareStatement(INSERT)) {
-                statement.setObject(1, event.id());
-                statement.setString(2, event.aggregateType());
-                statement.setString(3, event.aggregateId());
-                statement.setString(4, event.eventType());
-                statement.setString(5, tenantId.value());
-                statement.setString(6, ledgerId.value());
-                statement.setString(7, event.payload());
-                statement.setTimestamp(8, Timestamp.from(event.createdAt()));
-                if (event.processedAt() == null) {
-                    statement.setTimestamp(9, null);
-                } else {
-                    statement.setTimestamp(9, Timestamp.from(event.processedAt()));
-                }
-                statement.executeUpdate();
+            try (Connection connection = dataSource.getConnection()) {
+                save(connection, event);
                 return (Void) null;
             } catch (SQLException exception) {
                 throw new IllegalStateException("Unable to persist accounting outbox event "

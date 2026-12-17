@@ -140,27 +140,8 @@ public final class PostgresAccountRepository implements AccountRepository {
     public Uni<Void> save(Account account) {
         Objects.requireNonNull(account, "account");
         return Uni.createFrom().item(() -> {
-            try (Connection connection = dataSource.getConnection();
-                 PreparedStatement statement = connection.prepareStatement(UPSERT)) {
-                statement.setString(1, account.id().value().toString());
-                statement.setString(2, account.tenantId().value());
-                statement.setString(3, account.ledgerId().value());
-                statement.setString(4, account.getAccountNumber());
-                statement.setString(5, account.getName());
-                statement.setString(6, account.getDescription());
-                statement.setString(7, account.getAccountType().name());
-                statement.setString(8, account.getStatus().name());
-                statement.setString(9, account.getCurrentBalance().currency().code());
-                statement.setBigDecimal(10, account.getCurrentBalance().amount());
-                if (account.getParentAccountId() == null) statement.setNull(11, java.sql.Types.VARCHAR);
-                else statement.setString(11, account.getParentAccountId().value().toString());
-                statement.setBoolean(12, account.isActive());
-                statement.setBoolean(13, account.isShariaCompliant());
-
-                int affected = statement.executeUpdate();
-                if (affected != 1) {
-                    throw new IllegalStateException("Account ID already belongs to a different tenant or ledger");
-                }
+            try (Connection connection = dataSource.getConnection()) {
+                save(connection, account);
                 return (Void) null;
             } catch (SQLException exception) {
                 throw storageFailure("save account " + account.id(), account.tenantId(), account.ledgerId(), exception);
