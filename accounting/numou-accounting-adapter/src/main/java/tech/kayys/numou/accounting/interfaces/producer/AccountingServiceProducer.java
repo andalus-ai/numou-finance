@@ -70,8 +70,8 @@ public class AccountingServiceProducer {
 
     @Produces @ApplicationScoped
     public CommandBus commandBus(JournalEntryRepository journalRepo, AccountRepository accountRepo,
-            OutboxRepository outboxRepo, ProjectionRegistry projectionRegistry,
-            JournalPostingService postingService, JournalEntryReversalService reversalService) {
+            OutboxRepository outboxRepo, JournalPostingService postingService,
+            JournalEntryReversalService reversalService) {
         DefaultCommandBus bus = new DefaultCommandBus();
         bus.registerHandler(PostJournalEntryCommand.class, new PostJournalEntryHandler(postingService));
         bus.registerHandler(ApproveJournalEntryCommand.class, new ApproveJournalEntryHandler(journalRepo, outboxRepo));
@@ -105,8 +105,8 @@ public class AccountingServiceProducer {
 
     @Produces @ApplicationScoped
     public JournalEntryReversalService reversalService(JournalEntryRepository journalRepo,
-            AccountRepository accountRepo, OutboxRepository outboxRepo, ProjectionRegistry projectionRegistry) {
-        return new JournalEntryReversalService(journalRepo, accountRepo, outboxRepo, projectionRegistry);
+            AccountRepository accountRepo, OutboxRepository outboxRepo) {
+        return new JournalEntryReversalService(journalRepo, accountRepo, outboxRepo);
     }
 
     @Produces @ApplicationScoped
