@@ -17,6 +17,7 @@ import tech.kayys.numou.accounting.application.projection.TrialBalanceProjection
 import tech.kayys.numou.accounting.application.service.AccountingComplianceEngine;
 import tech.kayys.numou.accounting.application.service.FinancialReportingService;
 import tech.kayys.numou.accounting.application.service.JournalPostingService;
+import tech.kayys.numou.accounting.application.service.JournalEntryReversalService;
 import tech.kayys.numou.accounting.domain.compliance.ComplianceConfiguration;
 import tech.kayys.numou.accounting.domain.identifier.*;
 import tech.kayys.numou.accounting.domain.ledger.LedgerId;
