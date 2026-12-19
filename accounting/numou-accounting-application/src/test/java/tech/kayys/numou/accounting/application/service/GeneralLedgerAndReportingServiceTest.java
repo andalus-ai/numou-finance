@@ -10,9 +10,6 @@ import tech.kayys.numou.accounting.application.outbox.OutboxEvent;
 import tech.kayys.numou.accounting.application.outbox.OutboxRepository;
 import tech.kayys.numou.accounting.domain.ledger.LedgerId;
 import tech.kayys.numou.accounting.domain.multitenancy.TenantRef;
-import tech.kayys.numou.accounting.application.api.command.ReverseJournalEntryCommand;
-import tech.kayys.numou.accounting.application.outbox.OutboxEvent;
-import tech.kayys.numou.accounting.application.outbox.OutboxRepository;
 import tech.kayys.numou.accounting.application.compliance.ComplianceRulePipeline;
 import tech.kayys.numou.accounting.application.port.*;
 import tech.kayys.numou.accounting.domain.compliance.ComplianceConfiguration;
@@ -188,14 +185,6 @@ class GeneralLedgerAndReportingServiceTest {
         JournalPostingService postingService = new JournalPostingService(
                 fiscalPeriodRepository, testUnitOfWork, complianceEngine, new ComplianceRulePipeline());
         glService = new GeneralLedgerService(postingService);
-        OutboxRepository outboxRepository = new OutboxRepository() {
-            @Override
-            public Uni<Void> save(OutboxEvent event) { return Uni.createFrom().voidItem(); }
-            @Override
-            public Uni<List<OutboxEvent>> findUnprocessed(int limit) { return Uni.createFrom().item(List.of()); }
-            @Override
-            public Uni<Void> markProcessed(java.util.UUID id) { return Uni.createFrom().voidItem(); }
-        };
         reversalService = new JournalEntryReversalService(journalEntryRepository, accountRepository, outboxRepository);
         fiscalPeriodService = new FiscalPeriodService(fiscalPeriodRepository, accountRepository, journalEntryRepository);
         reportingService = new FinancialReportingService(accountRepository);
@@ -296,5 +285,7 @@ class GeneralLedgerAndReportingServiceTest {
         assertEquals(Money.of(1000L, usd), bank.getCurrentBalance());
         assertEquals(Money.of(1000L, usd), ap.getCurrentBalance());
         assertEquals(JournalEntry.EntryStatus.REVERSED, journalStore.get(originalId).getStatus());
+        assertEquals(1, outboxEvents.size());
+        assertEquals("JournalEntryReversed", outboxEvents.get(0).eventType());
     }
 }
