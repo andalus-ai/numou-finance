@@ -14,6 +14,8 @@ public record ReverseJournalEntryCommand(
         LedgerId ledgerId,
         LocalDate accountingDate,
         String idempotencyKey,
+        String correlationId,
+        String causationId,
         String reversedBy,
         String reason
 ) implements Command {
@@ -22,23 +24,25 @@ public record ReverseJournalEntryCommand(
         Objects.requireNonNull(tenantId, "tenantId cannot be null");
         Objects.requireNonNull(ledgerId, "ledgerId cannot be null");
         Objects.requireNonNull(accountingDate, "accountingDate cannot be null");
-        requireText(idempotencyKey, "idempotencyKey");
-        requireText(reversedBy, "reversedBy");
-        requireText(reason, "reason");
+        requireText(idempotencyKey, "idempotencyKey", 256);
+        requireText(reversedBy, "reversedBy", 64);
+        requireText(reason, "reason", 400);
+        validateOptional(correlationId, "correlationId");
+        validateOptional(causationId, "causationId");
     }
 
-    private static void requireText(String value, String field) {
+    private static void requireText(String value, String field, int maximum) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " cannot be blank");
         }
-        int maximum = switch (field) {
-            case "idempotencyKey" -> 256;
-            case "reversedBy" -> 64;
-            case "reason" -> 400;
-            default -> throw new IllegalArgumentException("Unsupported field: " + field);
-        };
         if (value.length() > maximum) {
             throw new IllegalArgumentException(field + " must not exceed " + maximum + " characters");
+        }
+    }
+
+    private static void validateOptional(String value, String field) {
+        if (value != null && (value.isBlank() || value.length() > 128)) {
+            throw new IllegalArgumentException(field + " must be null or contain 1..128 characters");
         }
     }
 }
