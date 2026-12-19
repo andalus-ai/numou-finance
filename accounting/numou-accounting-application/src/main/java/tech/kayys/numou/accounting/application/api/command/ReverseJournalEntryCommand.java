@@ -31,5 +31,14 @@ public record ReverseJournalEntryCommand(
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " cannot be blank");
         }
+        int maximum = switch (field) {
+            case "idempotencyKey" -> 256;
+            case "reversedBy" -> 64;
+            case "reason" -> 400;
+            default -> throw new IllegalArgumentException("Unsupported field: " + field);
+        };
+        if (value.length() > maximum) {
+            throw new IllegalArgumentException(field + " must not exceed " + maximum + " characters");
+        }
     }
 }
