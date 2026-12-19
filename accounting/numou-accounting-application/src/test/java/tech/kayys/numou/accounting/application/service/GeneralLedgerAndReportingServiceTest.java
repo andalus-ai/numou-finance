@@ -8,6 +8,11 @@ import tech.kayys.numou.accounting.application.api.command.PostJournalEntryComma
 import tech.kayys.numou.accounting.application.api.command.ReverseJournalEntryCommand;
 import tech.kayys.numou.accounting.application.outbox.OutboxEvent;
 import tech.kayys.numou.accounting.application.outbox.OutboxRepository;
+import tech.kayys.numou.accounting.domain.ledger.LedgerId;
+import tech.kayys.numou.accounting.domain.multitenancy.TenantRef;
+import tech.kayys.numou.accounting.application.api.command.ReverseJournalEntryCommand;
+import tech.kayys.numou.accounting.application.outbox.OutboxEvent;
+import tech.kayys.numou.accounting.application.outbox.OutboxRepository;
 import tech.kayys.numou.accounting.application.compliance.ComplianceRulePipeline;
 import tech.kayys.numou.accounting.application.port.*;
 import tech.kayys.numou.accounting.domain.compliance.ComplianceConfiguration;
@@ -37,6 +42,8 @@ class GeneralLedgerAndReportingServiceTest {
     private AccountRepository accountRepository;
     private JournalEntryRepository journalEntryRepository;
     private FiscalPeriodRepository fiscalPeriodRepository;
+    private OutboxRepository outboxRepository;
+    private final List<OutboxEvent> outboxEvents = new ArrayList<>();
     private AccountingComplianceEngine complianceEngine;
 
     private GeneralLedgerService glService;
@@ -49,6 +56,7 @@ class GeneralLedgerAndReportingServiceTest {
         accountStore.clear();
         journalStore.clear();
         periodStore.clear();
+        outboxEvents.clear();
 
         accountRepository = new AccountRepository() {
             @Override
@@ -153,6 +161,17 @@ class GeneralLedgerAndReportingServiceTest {
                 periodStore.put(period.id(), period);
                 return Uni.createFrom().voidItem();
             }
+        };
+
+        outboxRepository = new OutboxRepository() {
+            @Override public Uni<Void> save(OutboxEvent event) {
+                outboxEvents.add(event);
+                return Uni.createFrom().voidItem();
+            }
+            @Override public Uni<List<OutboxEvent>> findUnprocessed(int limit) {
+                return Uni.createFrom().item(outboxEvents.stream().filter(e -> !e.isProcessed()).limit(limit).toList());
+            }
+            @Override public Uni<Void> markProcessed(UUID id) { return Uni.createFrom().voidItem(); }
         };
 
         complianceEngine = new AccountingComplianceEngine(ComplianceConfiguration.ifrsDefault());
