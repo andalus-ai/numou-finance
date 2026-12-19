@@ -17,7 +17,10 @@ public interface JournalPostingUnitOfWork {
      * for semantic validation; the adapter must reload and lock the durable original
      * inside the same transaction before applying any writes.
      */
-    Uni<JournalEntryId> reverse(JournalEntry originalSnapshot, JournalEntry postedReversal,
+    default Uni<JournalEntryId> reverse(JournalEntry originalSnapshot, JournalEntry postedReversal,
                                 List<OutboxEvent> outboxEvents, String idempotencyKey,
-                                String requestFingerprint);
+                                String requestFingerprint) {
+        return Uni.createFrom().failure(new UnsupportedOperationException(
+                "Atomic journal reversal is not supported by this unit-of-work adapter"));
+    }
 }
