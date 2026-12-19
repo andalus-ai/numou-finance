@@ -122,7 +122,7 @@ class CqrsAndOutboxTest {
         AccountingComplianceEngine engine = new AccountingComplianceEngine(ComplianceConfiguration.ifrsDefault());
         ComplianceRulePipeline pipeline = new ComplianceRulePipeline();
 
-        JournalPostingUnitOfWork postingUnitOfWork = (entry, events) -> {
+        JournalPostingUnitOfWork postingUnitOfWork = (entry, events, sourceType, sourceId) -> {
             // Validate the full write set before mutating any in-memory state.
             for (JournalEntry.JournalLine line : entry.getLines()) {
                 Account account = accounts.get(line.accountId());
@@ -140,7 +140,7 @@ class CqrsAndOutboxTest {
             }
             journals.put(entry.id(), entry);
             outboxList.addAll(events);
-            return Uni.createFrom().voidItem();
+            return Uni.createFrom().item(entry.id());
         };
         JournalPostingService postingService =
                 new JournalPostingService(periodRepo, postingUnitOfWork, engine, pipeline);

@@ -130,7 +130,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
             statement.setString(2, entry.ledgerId().value());
             statement.setString(3, sourceType);
             statement.setString(4, sourceId);
-            statement.setString(5, entry.id().value().toString());
+            statement.setObject(5, entry.id().value());
             statement.setString(6, fingerprint);
             try (ResultSet rows = statement.executeQuery()) {
                 if (rows.next()) return null;
