@@ -55,45 +55,29 @@ import tech.kayys.numou.accounting.receivables.infrastructure.InMemoryCustomerIn
 @ApplicationScoped
 public class AccountingServiceProducer {
 
-    @Produces
-    @ApplicationScoped
-    public AccountingComplianceEngine complianceEngine() {
-        return new AccountingComplianceEngine();
-    }
+    @Produces @ApplicationScoped
+    public AccountingComplianceEngine complianceEngine() { return new AccountingComplianceEngine(); }
 
-    @Produces
-    @ApplicationScoped
-    public ComplianceRulePipeline complianceRulePipeline() {
-        return new ComplianceRulePipeline();
-    }
+    @Produces @ApplicationScoped
+    public ComplianceRulePipeline complianceRulePipeline() { return new ComplianceRulePipeline(); }
 
-    @Produces
-    @ApplicationScoped
+    @Produces @ApplicationScoped
     public ProjectionRegistry projectionRegistry() {
         ProjectionRegistry registry = new ProjectionRegistry();
         registry.register(new TrialBalanceProjection());
         return registry;
     }
 
-    @Produces
-    @ApplicationScoped
-    public CommandBus commandBus(
-            JournalEntryRepository journalRepo,
-            AccountRepository accountRepo,
-            OutboxRepository outboxRepo,
-            ProjectionRegistry projectionRegistry,
-            JournalPostingService postingService
-    ) {
+    @Produces @ApplicationScoped
+    public CommandBus commandBus(JournalPostingService postingService,
+            JournalEntryReversalService reversalService) {
         DefaultCommandBus bus = new DefaultCommandBus();
         bus.registerHandler(PostJournalEntryCommand.class, new PostJournalEntryHandler(postingService));
-        bus.registerHandler(ApproveJournalEntryCommand.class, new ApproveJournalEntryHandler(journalRepo, outboxRepo));
-        bus.registerHandler(ReverseJournalEntryCommand.class, new ReverseJournalEntryHandler(journalRepo, accountRepo, outboxRepo, projectionRegistry));
-        bus.registerHandler(CreateAccountCommand.class, new CreateAccountHandler(accountRepo, outboxRepo));
+        bus.registerHandler(ReverseJournalEntryCommand.class, new ReverseJournalEntryHandler(reversalService));
         return bus;
     }
 
-    @Produces
-    @ApplicationScoped
+    @Produces @ApplicationScoped
     public QueryBus queryBus(AccountRepository accountRepo) {
         DefaultQueryBus bus = new DefaultQueryBus();
         FinancialReportingService reporting = new FinancialReportingService(accountRepo);
@@ -104,264 +88,147 @@ public class AccountingServiceProducer {
         return bus;
     }
 
-    @Produces
-    @ApplicationScoped
-    public JournalPostingService journalPostingService(
-            FiscalPeriodRepository periodRepo,
-            JournalPostingUnitOfWork postingUnitOfWork,
-            AccountingComplianceEngine complianceEngine,
-            ComplianceRulePipeline rulePipeline
-    ) {
+    @Produces @ApplicationScoped
+    public JournalPostingService journalPostingService(FiscalPeriodRepository periodRepo,
+            JournalPostingUnitOfWork postingUnitOfWork, AccountingComplianceEngine complianceEngine,
+            ComplianceRulePipeline rulePipeline) {
         return new JournalPostingService(periodRepo, postingUnitOfWork, complianceEngine, rulePipeline);
     }
 
-    @Produces
-    @ApplicationScoped
+    @Produces @ApplicationScoped
     public GeneralLedgerService generalLedgerService(JournalPostingService postingService) {
         return new GeneralLedgerService(postingService);
     }
 
-    @Produces
-    @ApplicationScoped
-    public JournalEntryReversalService reversalService(
-            JournalEntryRepository journalRepo,
-            AccountRepository accountRepo
-    ) {
-        return new JournalEntryReversalService(journalRepo, accountRepo);
+    @Produces @ApplicationScoped
+    public JournalEntryReversalService reversalService(JournalEntryRepository journalRepo,
+            AccountRepository accountRepo, OutboxRepository outboxRepo, ProjectionRegistry projectionRegistry) {
+        return new JournalEntryReversalService(journalRepo, accountRepo, outboxRepo, projectionRegistry);
     }
 
-    @Produces
-    @ApplicationScoped
-    public FiscalPeriodService fiscalPeriodService(
-            FiscalPeriodRepository periodRepo,
-            AccountRepository accountRepo,
-            JournalEntryRepository journalRepo
-    ) {
+    @Produces @ApplicationScoped
+    public FiscalPeriodService fiscalPeriodService(FiscalPeriodRepository periodRepo,
+            AccountRepository accountRepo, JournalEntryRepository journalRepo) {
         return new FiscalPeriodService(periodRepo, accountRepo, journalRepo);
     }
 
-    @Produces
-    @ApplicationScoped
-    public AssetDepreciationService depreciationService(
-            FixedAssetRepository assetRepo,
-            JournalEntryRepository journalRepo
-    ) {
+    @Produces @ApplicationScoped
+    public AssetDepreciationService depreciationService(FixedAssetRepository assetRepo,
+            JournalEntryRepository journalRepo) {
         return new AssetDepreciationService(assetRepo, journalRepo);
     }
 
-    @Produces
-    @ApplicationScoped
+    @Produces @ApplicationScoped
     public FinancialReportingService reportingService(AccountRepository accountRepo) {
         return new FinancialReportingService(accountRepo);
     }
 
-    // --- Accounts Payable & Receivable ---
-
-    @Produces
-    @ApplicationScoped
+    @Produces @ApplicationScoped
     public ApInvoiceService apInvoiceService(VendorInvoiceRepository vendorRepo,
-                                             ApRequestContextProvider contextProvider,
-                                             ApInvoiceAuthorizationPort authorization) {
+            ApRequestContextProvider contextProvider, ApInvoiceAuthorizationPort authorization) {
         return new ApInvoiceService(vendorRepo, contextProvider, authorization);
     }
 
-    @Produces
-    @ApplicationScoped
+    @Produces @ApplicationScoped
     public InMemoryCustomerInvoiceRepository customerInvoiceRepository() {
         return new InMemoryCustomerInvoiceRepository();
     }
 
-    @Produces
-    @ApplicationScoped
+    @Produces @ApplicationScoped
     public ArInvoiceService arInvoiceService(InMemoryCustomerInvoiceRepository invoiceRepo) {
         return new ArInvoiceService(invoiceRepo);
     }
 
-    @Produces
-    @ApplicationScoped
+    @Produces @ApplicationScoped
     public InvoiceService receivablesInvoiceService(InvoiceRepository invoiceRepo) {
         return new InvoiceService(invoiceRepo);
     }
 
-    @Produces
-    @ApplicationScoped
+    @Produces @ApplicationScoped
     public PaymentService receivablesPaymentService(InvoiceRepository invoiceRepo, PaymentRepository paymentRepo) {
         return new PaymentService(invoiceRepo, paymentRepo);
     }
 
-    // --- Workflow & Rules Engines ---
+    @Produces @ApplicationScoped
+    public WorkflowEngine workflowEngine() { return new WorkflowEngine(); }
 
-    @Produces
-    @ApplicationScoped
-    public WorkflowEngine workflowEngine() {
-        return new WorkflowEngine();
-    }
+    @Produces @ApplicationScoped
+    public GamelanWorkflowClient gamelanWorkflowClient() { return new InMemoryGamelanWorkflowAdapter(); }
 
-    @Produces
-    @ApplicationScoped
-    public GamelanWorkflowClient gamelanWorkflowClient() {
-        return new InMemoryGamelanWorkflowAdapter();
-    }
+    @Produces @ApplicationScoped
+    public DeclarativeRuleEngine declarativeRuleEngine() { return new DeclarativeRuleEngine(); }
 
-    @Produces
-    @ApplicationScoped
-    public DeclarativeRuleEngine declarativeRuleEngine() {
-        return new DeclarativeRuleEngine();
-    }
+    @Produces @ApplicationScoped
+    public IdempotencyGuard idempotencyGuard() { return new IdempotencyGuard(); }
 
-    // --- Hardening & Governance ---
+    @Produces @ApplicationScoped
+    public SoDEnforcer sodEnforcer() { return new SoDEnforcer(); }
 
-    @Produces
-    @ApplicationScoped
-    public IdempotencyGuard idempotencyGuard() {
-        return new IdempotencyGuard();
-    }
+    @Produces @ApplicationScoped
+    public AuditTrailService auditTrailService() { return new AuditTrailService(); }
 
-    @Produces
-    @ApplicationScoped
-    public SoDEnforcer sodEnforcer() {
-        return new SoDEnforcer();
-    }
+    @Produces @ApplicationScoped
+    public DocumentStorage documentStorage() { return new InMemoryDocumentStorage(); }
 
-    @Produces
-    @ApplicationScoped
-    public AuditTrailService auditTrailService() {
-        return new AuditTrailService();
-    }
+    @Produces @ApplicationScoped
+    public DocumentService documentService(DocumentStorage storage) { return new DocumentService(storage); }
 
-    // --- Strategic Business Platforms ---
+    @Produces @ApplicationScoped
+    public MasterDataService masterDataService() { return new MasterDataService(); }
 
-    @Produces
-    @ApplicationScoped
-    public DocumentStorage documentStorage() {
-        return new InMemoryDocumentStorage();
-    }
+    @Produces @ApplicationScoped
+    public CostAccountingService costAccountingService() { return new CostAccountingService(); }
 
-    @Produces
-    @ApplicationScoped
-    public DocumentService documentService(DocumentStorage storage) {
-        return new DocumentService(storage);
-    }
+    @Produces @ApplicationScoped
+    public TaxService taxService() { return new TaxService(); }
 
-    @Produces
-    @ApplicationScoped
-    public MasterDataService masterDataService() {
-        return new MasterDataService();
-    }
+    @Produces @ApplicationScoped
+    public CloseValidationEngine closeValidationEngine() { return new CloseValidationEngine(); }
 
-    @Produces
-    @ApplicationScoped
-    public CostAccountingService costAccountingService() {
-        return new CostAccountingService();
-    }
+    @Produces @ApplicationScoped
+    public PeriodLockEngine periodLockEngine() { return new PeriodLockEngine(); }
 
-    @Produces
-    @ApplicationScoped
-    public TaxService taxService() {
-        return new TaxService();
-    }
-
-    // --- Financial Close Orchestration ---
-
-    @Produces
-    @ApplicationScoped
-    public CloseValidationEngine closeValidationEngine() {
-        return new CloseValidationEngine();
-    }
-
-    @Produces
-    @ApplicationScoped
-    public PeriodLockEngine periodLockEngine() {
-        return new PeriodLockEngine();
-    }
-
-    @Produces
-    @ApplicationScoped
-    public FinancialCloseService financialCloseService(CloseValidationEngine validationEngine, PeriodLockEngine lockEngine) {
+    @Produces @ApplicationScoped
+    public FinancialCloseService financialCloseService(CloseValidationEngine validationEngine,
+            PeriodLockEngine lockEngine) {
         return new FinancialCloseService(validationEngine, lockEngine);
     }
 
-    // --- Fund & Grant Accounting ---
+    @Produces @ApplicationScoped
+    public FundAccountingService fundAccountingService() { return new FundAccountingService(); }
 
-    @Produces
-    @ApplicationScoped
-    public FundAccountingService fundAccountingService() {
-        return new FundAccountingService();
-    }
+    @Produces @ApplicationScoped
+    public ZakatEngine zakatEngine() { return new ZakatEngine(); }
 
-    // --- Islamic Finance & Zakat ---
-
-    @Produces
-    @ApplicationScoped
-    public ZakatEngine zakatEngine() {
-        return new ZakatEngine();
-    }
-
-    @Produces
-    @ApplicationScoped
+    @Produces @ApplicationScoped
     public IslamicFinanceService islamicFinanceService(ZakatEngine zakatEngine) {
         return new IslamicFinanceService(zakatEngine);
     }
 
-    // --- Advanced Multi-Entity Consolidation ---
+    @Produces @ApplicationScoped
+    public OwnershipEngine ownershipEngine() { return new OwnershipEngine(); }
 
-    @Produces
-    @ApplicationScoped
-    public OwnershipEngine ownershipEngine() {
-        return new OwnershipEngine();
-    }
+    @Produces @ApplicationScoped
+    public TranslationEngine translationEngine() { return new TranslationEngine(); }
 
-    @Produces
-    @ApplicationScoped
-    public TranslationEngine translationEngine() {
-        return new TranslationEngine();
-    }
+    @Produces @ApplicationScoped
+    public MinorityInterestEngine minorityInterestEngine() { return new MinorityInterestEngine(); }
 
-    @Produces
-    @ApplicationScoped
-    public MinorityInterestEngine minorityInterestEngine() {
-        return new MinorityInterestEngine();
-    }
+    @Produces @ApplicationScoped
+    public ConsolidationService consolidationService() { return new ConsolidationService(); }
 
-    @Produces
-    @ApplicationScoped
-    public ConsolidationService consolidationService() {
-        return new ConsolidationService();
-    }
+    @Produces @ApplicationScoped
+    public QualityService qualityService() { return new QualityService(); }
 
-    // --- Quality, CAPA & Maintenance ---
+    @Produces @ApplicationScoped
+    public MaintenanceService maintenanceService() { return new MaintenanceService(); }
 
-    @Produces
-    @ApplicationScoped
-    public QualityService qualityService() {
-        return new QualityService();
-    }
+    @Produces @ApplicationScoped
+    public LegalService legalService() { return new LegalService(); }
 
-    @Produces
-    @ApplicationScoped
-    public MaintenanceService maintenanceService() {
-        return new MaintenanceService();
-    }
+    @Produces @ApplicationScoped
+    public RiskService riskService() { return new RiskService(); }
 
-    // --- Legal & Risk ---
-
-    @Produces
-    @ApplicationScoped
-    public LegalService legalService() {
-        return new LegalService();
-    }
-
-    @Produces
-    @ApplicationScoped
-    public RiskService riskService() {
-        return new RiskService();
-    }
-
-    // --- Internal Audit ---
-
-    @Produces
-    @ApplicationScoped
-    public InternalAuditService internalAuditService() {
-        return new InternalAuditService();
-    }
+    @Produces @ApplicationScoped
+    public InternalAuditService internalAuditService() { return new InternalAuditService(); }
 }
