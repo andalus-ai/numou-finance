@@ -84,7 +84,7 @@ class PostgresJournalPostingUnitOfWorkTest {
         assertEquals(entry.id(), unitOfWork.commit(entry, List.of(event), "invoice", "invoice-100").await().indefinitely());
         assertEquals(entry.id(), unitOfWork.commit(entry, List.of(event), "invoice", "invoice-100").await().indefinitely());
 
-        assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
+        assertEquals(0, new new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
         assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, revenue.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
