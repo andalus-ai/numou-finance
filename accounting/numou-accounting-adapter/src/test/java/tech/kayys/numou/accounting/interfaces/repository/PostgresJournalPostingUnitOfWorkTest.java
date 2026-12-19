@@ -237,6 +237,30 @@ class PostgresJournalPostingUnitOfWorkTest {
     }
 
     @Test
+    void reversalWithoutFiscalPeriodIsRejectedAndReservationRollsBack() {
+        TenantRef tenant = TenantRef.of("tenant-reversal-no-period");
+        LedgerId ledger = LedgerId.of("primary");
+        Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
+        Account revenue = account(tenant, ledger, AccountType.REVENUE, "4000");
+        accounts.save(cash).await().indefinitely();
+        accounts.save(revenue).await().indefinitely();
+        JournalEntry original = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        unitOfWork.commit(original, List.of(), "invoice", "invoice-no-reversal-period").await().indefinitely();
+        java.time.LocalDate date = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        JournalEntry reversal = createReversal(original, date, "admin", "No fiscal period");
+
+        assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal,
+                List.of(reversalEvent(tenant, ledger, original.id(), reversal.id())),
+                "reverse-no-period", "e".repeat(64)).await().indefinitely());
+
+        assertEquals(JournalEntry.EntryStatus.POSTED,
+                journals.findById(tenant, ledger, original.id()).await().indefinitely().orElseThrow().getStatus());
+        assertTrue(journals.findById(tenant, ledger, reversal.id()).await().indefinitely().isEmpty());
+        assertEquals(0, countIdempotency(tenant, ledger, "journal-reversal", "reverse-no-period"));
+        assertEquals(0, countReversals(tenant, ledger, original.id()));
+    }
+
+    @Test
     void concurrentDifferentKeysCannotReverseSameOriginalTwice() throws Exception {
         TenantRef tenant = TenantRef.of("tenant-concurrent-reversal");
         LedgerId ledger = LedgerId.of("primary");
