@@ -6,7 +6,6 @@ import tech.kayys.numou.accounting.application.outbox.OutboxEvent;
 import tech.kayys.numou.accounting.application.outbox.OutboxRepository;
 import tech.kayys.numou.accounting.application.port.AccountRepository;
 import tech.kayys.numou.accounting.application.port.JournalEntryRepository;
-import tech.kayys.numou.accounting.application.projection.ProjectionRegistry;
 import tech.kayys.numou.accounting.domain.event.AccountingEvent;
 import tech.kayys.numou.accounting.domain.identifier.JournalEntryId;
 import tech.kayys.numou.accounting.domain.model.Account;
@@ -25,15 +24,12 @@ public final class JournalEntryReversalService {
     private final JournalEntryRepository journalEntryRepository;
     private final AccountRepository accountRepository;
     private final OutboxRepository outboxRepository;
-    private final ProjectionRegistry projectionRegistry;
 
     public JournalEntryReversalService(JournalEntryRepository journalEntryRepository,
-            AccountRepository accountRepository, OutboxRepository outboxRepository,
-            ProjectionRegistry projectionRegistry) {
+            AccountRepository accountRepository, OutboxRepository outboxRepository) {
         this.journalEntryRepository = Objects.requireNonNull(journalEntryRepository);
         this.accountRepository = Objects.requireNonNull(accountRepository);
         this.outboxRepository = Objects.requireNonNull(outboxRepository);
-        this.projectionRegistry = Objects.requireNonNull(projectionRegistry);
     }
 
     public Uni<JournalEntryId> reverse(ReverseJournalEntryCommand command) {
