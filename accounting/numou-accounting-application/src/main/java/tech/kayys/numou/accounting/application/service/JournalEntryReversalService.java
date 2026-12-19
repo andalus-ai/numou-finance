@@ -20,8 +20,6 @@ import java.util.UUID;
 
 /** Canonical application entry point for atomic, immutable journal reversal. */
 public final class JournalEntryReversalService {
-    private static final String IDEMPOTENCY_SOURCE_TYPE = "journal-reversal";
-
     private final JournalEntryRepository journalEntryRepository;
     private final JournalPostingUnitOfWork postingUnitOfWork;
 
@@ -55,9 +53,12 @@ public final class JournalEntryReversalService {
                     reversal.post(command.reversedBy());
 
                     Instant occurredAt = Instant.now();
-                    String payload = reversalEventPayload(command, original.id(), reversal.id(), occurredAt);
-                    OutboxEvent event = OutboxEvent.of("JournalEntry", reversal.id().value().toString(),
-                            "JournalEntryReversed", command.tenantId(), command.ledgerId(), payload);
+                    UUID eventId = UUID.randomUUID();
+                    String payload = reversalEventPayload(
+                            command, eventId, original.id(), reversal.id(), occurredAt);
+                    OutboxEvent event = new OutboxEvent(eventId, "JournalEntry",
+                            reversal.id().value().toString(), "JournalEntryReversed",
+                            command.tenantId(), command.ledgerId(), payload, occurredAt, null);
 
                     return postingUnitOfWork.reverse(original, reversal, List.of(event),
                             command.idempotencyKey(), requestFingerprint(command));
@@ -87,19 +88,28 @@ public final class JournalEntryReversalService {
     }
 
     private static String reversalEventPayload(
-            ReverseJournalEntryCommand command, JournalEntryId originalId,
+            ReverseJournalEntryCommand command, UUID eventId, JournalEntryId originalId,
             JournalEntryId reversalId, Instant occurredAt) {
-        return "{"
-                + "\"schemaVersion\":1,"
-                + "\"tenantId\":\"" + json(command.tenantId().value()) + "\","
-                + "\"ledgerId\":\"" + json(command.ledgerId().value()) + "\","
-                + "\"originalJournalId\":\"" + json(originalId.value().toString()) + "\","
-                + "\"reversalJournalId\":\"" + json(reversalId.value().toString()) + "\","
-                + "\"actor\":\"" + json(command.reversedBy()) + "\","
-                + "\"reason\":\"" + json(command.reason()) + "\","
-                + "\"accountingDate\":\"" + command.accountingDate() + "\","
-                + "\"occurredAt\":\"" + occurredAt + "\""
-                + "}";
+        StringBuilder payload = new StringBuilder("{")
+                .append("\"eventId\":\"").append(eventId).append("\",")
+                .append("\"schemaVersion\":1,")
+                .append("\"tenantId\":\"").append(json(command.tenantId().value())).append("\",")
+                .append("\"ledgerId\":\"").append(json(command.ledgerId().value())).append("\",")
+                .append("\"originalJournalId\":\"").append(json(originalId.value().toString())).append("\",")
+                .append("\"reversalJournalId\":\"").append(json(reversalId.value().toString())).append("\",")
+                .append("\"actor\":\"").append(json(command.reversedBy())).append("\",")
+                .append("\"reason\":\"").append(json(command.reason())).append("\",")
+                .append("\"accountingDate\":\"").append(command.accountingDate()).append("\",")
+                .append("\"occurredAt\":\"").append(occurredAt).append("\"");
+        appendOptional(payload, "correlationId", command.correlationId());
+        appendOptional(payload, "causationId", command.causationId());
+        return payload.append('}').toString();
+    }
+
+    private static void appendOptional(StringBuilder payload, String name, String value) {
+        if (value != null) {
+            payload.append(",\"").append(name).append("\":\"").append(json(value)).append("\"");
+        }
     }
 
     private static String json(String value) {
