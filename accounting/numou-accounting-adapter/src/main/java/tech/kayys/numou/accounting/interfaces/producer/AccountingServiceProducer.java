@@ -126,10 +126,9 @@ public class AccountingServiceProducer {
     @ApplicationScoped
     public JournalEntryReversalService reversalService(
             JournalEntryRepository journalRepo,
-            AccountRepository accountRepo,
-            OutboxRepository outboxRepo
+            JournalPostingUnitOfWork postingUnitOfWork
     ) {
-        return new JournalEntryReversalService(journalRepo, accountRepo, outboxRepo);
+        return new JournalEntryReversalService(journalRepo, postingUnitOfWork);
     }
 
     @Produces
