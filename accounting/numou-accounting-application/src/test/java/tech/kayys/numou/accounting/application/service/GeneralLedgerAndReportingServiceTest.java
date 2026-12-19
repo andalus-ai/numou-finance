@@ -285,7 +285,8 @@ class GeneralLedgerAndReportingServiceTest {
         assertEquals(Money.of(1000L, usd), bank.getCurrentBalance());
         assertEquals(Money.of(1000L, usd), ap.getCurrentBalance());
         assertEquals(JournalEntry.EntryStatus.REVERSED, journalStore.get(originalId).getStatus());
-        assertEquals(1, outboxEvents.size());
-        assertEquals("JournalEntryReversed", outboxEvents.get(0).eventType());
+        assertEquals(2, outboxEvents.size(),
+                "the transitional reversal still emits the original post and reversal domain events");
+        assertTrue(outboxEvents.stream().anyMatch(event -> "JournalEntryReversed".equals(event.eventType())));
     }
 }
