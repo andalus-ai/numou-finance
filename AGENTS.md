@@ -109,3 +109,16 @@ Explain ownership, behavior, data/event/API compatibility, security and tenant i
 - Do not implement a CDI provider by combining tenant context with guessed/default company, primary ledger or inferred fiscal period.
 - Reconcile `TenantContext` and `RequestContextHolder` through the shared Foundation context pipeline before adding another request-context abstraction.
 - Do not migrate AR ID-only repository contracts until the complete trusted resolver exists; otherwise callers will fabricate scope or introduce unsafe fallbacks.
+
+
+### Atomic immutable journal reversal — M1.2e
+
+- Full reversal must delegate to `JournalPostingUnitOfWork.reverse(...)`; do not update balances, original journals, reversal journals or outbox rows through separate repository calls.
+- A posted original journal remains `POSTED` and unchanged. Persist a new `POSTED` reversal journal linked to the original through `reversal_of_entry_id`.
+- Require tenant, ledger, explicit accounting date and a stable idempotency key. Include correlation and causation IDs as trace metadata, not as substitutes for idempotency.
+- Reuse `journal_posting_idempotency` with source type `journal-reversal`; exact retries return the canonical reversal ID, while a reused key with a different request fingerprint fails.
+- Enforce one full reversal per original with a tenant/ledger-scoped database uniqueness constraint and self-reference foreign key. Historical duplicate or dangling links must fail the migration and be reconciled explicitly.
+- The adapter transaction must reserve idempotency, lock/revalidate the original, lock an existing OPEN correction fiscal period, lock accounts in deterministic order, then persist balances, reversal journal and one versioned outbox event atomically.
+- The reversal accounting date must be explicit and must never silently inherit the original posting date or bypass a missing/closed fiscal period.
+- Do not mutate or save the original posted journal. Projection delivery remains asynchronous and outbox-driven.
+- Test same-key replay, conflicting payload, different-key duplicate reversal, concurrency, cross-tenant/ledger isolation, missing/closed period, and rollback of every write boundary.
