@@ -305,6 +305,6 @@ class GeneralLedgerAndReportingServiceTest {
         assertEquals(originalId, reversal.getReversalOfEntryId());
         assertEquals(1, outboxEvents.size());
         assertEquals("JournalEntryReversed", outboxEvents.get(0).eventType());
-        assertTrue(outboxEvents.get(0).payload().contains("\\\"schemaVersion\\\":1"));
+        assertTrue(outboxEvents.get(0).payload().contains("\"schemaVersion\":1"));
     }
 }
