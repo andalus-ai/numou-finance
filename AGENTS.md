@@ -109,3 +109,17 @@ Explain ownership, behavior, data/event/API compatibility, security and tenant i
 - Do not implement a CDI provider by combining tenant context with guessed/default company, primary ledger or inferred fiscal period.
 - Reconcile `TenantContext` and `RequestContextHolder` through the shared Foundation context pipeline before adding another request-context abstraction.
 - Do not migrate AR ID-only repository contracts until the complete trusted resolver exists; otherwise callers will fabricate scope or introduce unsafe fallbacks.
+
+
+### Atomic immutable journal reversal — M1.2e-b
+
+- Full reversal must use `JournalPostingUnitOfWork.reverse(...)`; never mutate/save the original posted journal or update accounts through repositories one by one.
+- The original journal remains `POSTED`. A new `POSTED` reversal journal links to the original through `reversal_of_entry_id`.
+- Require explicit tenant, ledger, accounting date and stable idempotency key. The compatibility constructor is deprecated and must not be used by new integrations.
+- Reuse `journal_posting_idempotency` with source type `journal-reversal`; fingerprint the original journal, accounting date, actor and reversal semantics.
+- Enforce at most one posted reversal per tenant + ledger + original journal with a database uniqueness constraint. Historical duplicates must fail migration and be reconciled; never silently choose one.
+- Reversal transaction lock order is original journal, idempotency identity, fiscal period, then account rows in deterministic account-ID order. Ordinary posting continues to lock fiscal period before accounts.
+- The reversal's accounting date must resolve to an existing OPEN fiscal period; never silently reuse the original date or post into a closed period.
+- Persist reversal journal, balance effects, idempotency result and exactly one versioned reversal outbox event in the same PostgreSQL transaction. Projection delivery is asynchronous and outbox-driven.
+- Same key + same semantics returns the existing reversal ID without repeating effects; same key + different semantics fails. Different keys for an already reversed original fail through the one-reversal invariant.
+- PostgreSQL concurrency, cross-tenant/ledger isolation, replay, conflicting payload and rollback tests are required before production-hardening is complete.
