@@ -5,6 +5,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.accounting.application.api.command.PostJournalEntryCommand;
+import tech.kayys.numou.accounting.application.api.command.ReverseJournalEntryCommand;
+import tech.kayys.numou.accounting.application.outbox.OutboxEvent;
 import tech.kayys.numou.accounting.application.compliance.ComplianceRulePipeline;
 import tech.kayys.numou.accounting.application.port.*;
 import tech.kayys.numou.accounting.domain.compliance.ComplianceConfiguration;
@@ -34,6 +36,7 @@ class GeneralLedgerAndReportingServiceTest {
     private AccountRepository accountRepository;
     private JournalEntryRepository journalEntryRepository;
     private FiscalPeriodRepository fiscalPeriodRepository;
+    private final List<OutboxEvent> outboxEvents = new ArrayList<>();
     private AccountingComplianceEngine complianceEngine;
 
     private GeneralLedgerService glService;
@@ -46,6 +49,7 @@ class GeneralLedgerAndReportingServiceTest {
         accountStore.clear();
         journalStore.clear();
         periodStore.clear();
+        outboxEvents.clear();
 
         accountRepository = new AccountRepository() {
             @Override
@@ -166,6 +170,7 @@ class GeneralLedgerAndReportingServiceTest {
                 }
                 journalStore.put(entry.id(), entry);
                 outboxEvents.addAll(events);
+                outboxEvents.addAll(events);
                 return Uni.createFrom().item(entry.id());
             }
 
@@ -190,7 +195,7 @@ class GeneralLedgerAndReportingServiceTest {
         JournalPostingService postingService = new JournalPostingService(
                 fiscalPeriodRepository, testUnitOfWork, complianceEngine, new ComplianceRulePipeline());
         glService = new GeneralLedgerService(postingService);
-        reversalService = new JournalEntryReversalService(journalEntryRepository, accountRepository);
+        reversalService = new JournalEntryReversalService(journalEntryRepository, testUnitOfWork);
         fiscalPeriodService = new FiscalPeriodService(fiscalPeriodRepository, accountRepository, journalEntryRepository);
         reportingService = new FinancialReportingService(accountRepository);
     }
@@ -281,7 +286,11 @@ class GeneralLedgerAndReportingServiceTest {
         assertEquals(Money.of(600L, usd), ap.getCurrentBalance());
 
         // Perform Storno reversal
-        JournalEntryId revId = reversalService.reverseJournalEntry(originalId, "admin", "Wrong payment").await().atMost(Duration.ofSeconds(5));
+        LocalDate reversalDate = LocalDate.now();
+        ReverseJournalEntryCommand command = new ReverseJournalEntryCommand(
+                originalId, original.tenantId(), original.ledgerId(), reversalDate,
+                "reverse-pay-01", "test-correlation", "test-causation", "admin", "Wrong payment");
+        JournalEntryId revId = reversalService.reverse(command).await().atMost(Duration.ofSeconds(5));
         assertNotNull(revId);
 
         // Balances should be restored to 1000
@@ -294,5 +303,8 @@ class GeneralLedgerAndReportingServiceTest {
                 .findFirst().orElseThrow();
         assertEquals(JournalEntry.EntryStatus.POSTED, reversal.getStatus());
         assertEquals(originalId, reversal.getReversalOfEntryId());
+        assertEquals(1, outboxEvents.size());
+        assertEquals("JournalEntryReversed", outboxEvents.get(0).eventType());
+        assertTrue(outboxEvents.get(0).payload().contains("\\\"schemaVersion\\\":1"));
     }
 }
