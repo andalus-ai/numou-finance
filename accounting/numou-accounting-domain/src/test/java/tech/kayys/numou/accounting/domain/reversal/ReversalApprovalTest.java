@@ -83,6 +83,26 @@ class ReversalApprovalTest {
     }
 
     @Test
+    void expiryPreservesPriorApprovalDecisionTimestamp() {
+        ReversalApproval approval = request();
+        Instant approvedAt = REQUESTED.plusSeconds(60);
+        approval.approve("principal:checker", approvedAt);
+        approval.expire(EXPIRES);
+        assertEquals(ReversalApproval.State.EXPIRED, approval.state());
+        assertEquals(approvedAt, approval.decidedAt());
+        assertEquals(EXPIRES, approval.expiredAt());
+    }
+
+    @Test
+    void reconstitutionRejectsInconsistentLifecycleState() {
+        assertThrows(IllegalArgumentException.class, () -> ReversalApproval.reconstitute(
+                ReversalApprovalId.generate(), TenantRef.of("tenant-a"), LedgerId.of("ledger-a"),
+                JournalEntryId.generate(), "fingerprint", LocalDate.of(2026, 12, 21),
+                "reason", "principal:maker", "policy-v1", REQUESTED, EXPIRES,
+                ReversalApproval.State.APPROVED, null, null, null, null, null, null));
+    }
+
+    @Test
     void requestRequiresPositiveExpiryWindow() {
         assertThrows(IllegalArgumentException.class, () -> ReversalApproval.request(
                 ReversalApprovalId.generate(), TenantRef.of("tenant-a"), LedgerId.of("ledger-a"),
