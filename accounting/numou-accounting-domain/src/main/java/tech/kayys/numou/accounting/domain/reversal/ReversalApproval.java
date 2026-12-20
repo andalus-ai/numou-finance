@@ -36,6 +36,7 @@ public final class ReversalApproval {
     private String approverPrincipalId;
     private String decisionReason;
     private Instant decidedAt;
+    private Instant expiredAt;
     private JournalEntryId consumedByReversalId;
     private Instant consumedAt;
 
@@ -59,6 +60,56 @@ public final class ReversalApproval {
             throw new IllegalArgumentException("expiresAt must be after requestedAt");
         }
         this.state = State.REQUESTED;
+    }
+
+    /** Restores durable state without replaying lifecycle transitions. */
+    public static ReversalApproval reconstitute(
+            ReversalApprovalId id, TenantRef tenantId, LedgerId ledgerId,
+            JournalEntryId originalJournalId, String originalJournalFingerprint,
+            LocalDate accountingDate, String reason, String requesterPrincipalId,
+            String policyVersion, Instant requestedAt, Instant expiresAt, State state,
+            String approverPrincipalId, String decisionReason, Instant decidedAt,
+            Instant expiredAt, JournalEntryId consumedByReversalId, Instant consumedAt) {
+        ReversalApproval approval = new ReversalApproval(id, tenantId, ledgerId, originalJournalId,
+                originalJournalFingerprint, accountingDate, reason, requesterPrincipalId,
+                policyVersion, requestedAt, expiresAt);
+        approval.state = Objects.requireNonNull(state, "state");
+        approval.approverPrincipalId = approverPrincipalId;
+        approval.decisionReason = decisionReason;
+        approval.decidedAt = decidedAt;
+        approval.expiredAt = expiredAt;
+        approval.consumedByReversalId = consumedByReversalId;
+        approval.consumedAt = consumedAt;
+        approval.validatePersistedState();
+        return approval;
+    }
+
+    private void validatePersistedState() {
+        switch (state) {
+            case REQUESTED -> requirePersisted(decidedAt == null && expiredAt == null
+                    && approverPrincipalId == null && consumedByReversalId == null && consumedAt == null,
+                    "REQUESTED state contains decision or consumption data");
+            case APPROVED -> requirePersisted(approverPrincipalId != null && decidedAt != null
+                    && expiredAt == null && consumedByReversalId == null && consumedAt == null,
+                    "APPROVED state is missing decision data or contains consumption data");
+            case REJECTED -> requirePersisted(approverPrincipalId != null && decidedAt != null
+                    && decisionReason != null && expiredAt == null
+                    && consumedByReversalId == null && consumedAt == null,
+                    "REJECTED state is missing decision data");
+            case CANCELLED -> requirePersisted(decidedAt != null && expiredAt == null
+                    && approverPrincipalId == null && consumedByReversalId == null && consumedAt == null,
+                    "CANCELLED state contains invalid decision or consumption data");
+            case EXPIRED -> requirePersisted(expiredAt != null && consumedByReversalId == null
+                    && consumedAt == null,
+                    "EXPIRED state is missing expiry data or contains consumption data");
+            case CONSUMED -> requirePersisted(approverPrincipalId != null && decidedAt != null
+                    && consumedByReversalId != null && consumedAt != null && expiredAt == null,
+                    "CONSUMED state is missing approval or consumption data");
+        }
+    }
+
+    private static void requirePersisted(boolean valid, String message) {
+        if (!valid) throw new IllegalArgumentException(message);
     }
 
     public static ReversalApproval request(
@@ -113,7 +164,7 @@ public final class ReversalApproval {
             throw new IllegalStateException("Reversal approval has not expired");
         }
         this.state = State.EXPIRED;
-        this.decidedAt = now;
+        this.expiredAt = now;
     }
 
     /**
@@ -174,6 +225,7 @@ public final class ReversalApproval {
     public String approverPrincipalId() { return approverPrincipalId; }
     public String decisionReason() { return decisionReason; }
     public Instant decidedAt() { return decidedAt; }
+    public Instant expiredAt() { return expiredAt; }
     public JournalEntryId consumedByReversalId() { return consumedByReversalId; }
     public Instant consumedAt() { return consumedAt; }
 }
