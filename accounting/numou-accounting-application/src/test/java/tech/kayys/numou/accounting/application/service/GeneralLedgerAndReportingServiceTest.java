@@ -170,7 +170,6 @@ class GeneralLedgerAndReportingServiceTest {
                 }
                 journalStore.put(entry.id(), entry);
                 outboxEvents.addAll(events);
-                outboxEvents.addAll(events);
                 return Uni.createFrom().item(entry.id());
             }
 
