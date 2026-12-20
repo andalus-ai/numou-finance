@@ -122,3 +122,16 @@ Explain ownership, behavior, data/event/API compatibility, security and tenant i
 - The reversal accounting date must be explicit and must never silently inherit the original posting date or bypass a missing/closed fiscal period.
 - Do not mutate or save the original posted journal. Projection delivery remains asynchronous and outbox-driven.
 - Test same-key replay, conflicting payload, different-key duplicate reversal, concurrency, cross-tenant/ledger isolation, missing/closed period, and rollback of every write boundary.
+
+
+### Reversal approval domain lifecycle — M1.2e-e
+
+- Use the Finance-owned `ReversalApproval` aggregate for accounting full-reversal maker-checker evidence; do not add a second generic workflow engine.
+- Bind each request immutably to tenant, ledger, original journal ID + stable fingerprint, accounting date, reason, requester principal ID, policy version, request time and expiry.
+- Principal IDs are opaque verified identifiers supplied by the adapter from Security context. Never derive them from caller-controlled `reversedBy`, `approvedBy`, usernames or display names.
+- Enforce requester != approver in the aggregate; authorization eligibility remains a Security/policy adapter responsibility.
+- The lifecycle is REQUESTED -> APPROVED -> CONSUMED, with terminal REJECTED, CANCELLED and EXPIRED states. A rejected/cancelled/expired/consumed approval cannot be reopened or reused.
+- Approval consumption must validate the current original-journal fingerprint and record the canonical reversal ID exactly once.
+- Preserve approval decision time separately from expiry time. Reconstitution must reject inconsistent persisted state.
+- Do not enable the reversal REST endpoint until Security authorization, scoped approval persistence, single-transaction consumption, audit/outbox and concurrency/rollback tests are complete.
+- Do not treat this domain-only milestone as production reversal authorization or claim transaction-level enforcement.
