@@ -121,7 +121,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
              FOR UPDATE
             """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setObject(1, originalId.value());
+            statement.setString(1, originalId.value().toString());
             statement.setString(2, reversal.tenantId().value());
             statement.setString(3, reversal.ledgerId().value());
             try (ResultSet rows = statement.executeQuery()) {
@@ -145,7 +145,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, reversal.tenantId().value());
             statement.setString(2, reversal.ledgerId().value());
-            statement.setObject(3, originalId.value());
+            statement.setString(3, originalId.value().toString());
             try (ResultSet rows = statement.executeQuery()) {
                 return rows.next() ? rows.getString("id") : null;
             }
