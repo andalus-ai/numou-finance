@@ -9,7 +9,6 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import tech.kayys.numou.accounting.application.api.command.ApproveJournalEntryCommand;
 import tech.kayys.numou.accounting.application.api.command.PostJournalEntryCommand;
-import tech.kayys.numou.accounting.application.api.command.ReverseJournalEntryCommand;
 import tech.kayys.numou.accounting.application.cqrs.CommandBus;
 import tech.kayys.numou.accounting.application.port.JournalEntryRepository;
 import tech.kayys.numou.accounting.domain.identifier.JournalEntryId;
@@ -68,10 +67,14 @@ public record ReverseEntryRequest(String reversedBy, String reason) {}
 
     @POST
     @Path("/{id}/reverse")
-    @Operation(summary = "Perform a Storno reversal via CQRS Command Bus")
+    @Operation(summary = "Reversal endpoint temporarily disabled until verified tenant/ledger authorization is integrated")
     public Uni<Response> reverseEntry(@PathParam("id") UUID id, ReverseEntryRequest req) {
-        ReverseJournalEntryCommand cmd = new ReverseJournalEntryCommand(JournalEntryId.of(id), req.reversedBy(), req.reason());
-        return commandBus.<ReverseJournalEntryCommand, JournalEntryId>dispatch(cmd)
-                .map(revId -> Response.ok(revId).build());
+        // The legacy request contains only caller-controlled actor/reason strings. It
+        // cannot establish a verified principal, tenant, ledger, accounting date or
+        // approval decision. Do not dispatch a financial mutation from this endpoint.
+        return Uni.createFrom().item(Response.status(Response.Status.NOT_IMPLEMENTED)
+                .entity("Journal reversal API is unavailable until verified principal, tenant/ledger scope, "
+                        + "explicit accounting date and maker-checker authorization are enforced.")
+                .build());
     }
 }
