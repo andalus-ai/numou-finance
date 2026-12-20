@@ -6,7 +6,7 @@ Do not add a caller-controlled `approvedBy` or `reversedBy` field as an authoriz
 
 A full reversal is a high-impact accounting mutation. The default policy is maker-checker: the requester and approver must be different principals. The approval must be bound to the exact reversal request and consumed atomically with the reversal journal, balance effects, idempotency result and outbox records.
 
-This milestone is a source-backed design gate. It intentionally does not add a second approval engine or guess at an unpublished Security API.
+This milestone is a source-backed design gate. It intentionally does not add a second approval engine or invent new Security APIs; the current Security SPI types were audited in numou-security main.
 
 ## Current source findings (main)
 
@@ -119,12 +119,13 @@ The default policy is no override unless explicitly enabled by an authorized pol
 
 The application layer should depend on narrow ports, not Security adapter classes:
 
-- `CurrentPrincipalPort`: returns a verified principal identifier and verified tenant context; no HTTP header/JWT parsing in Finance.
-- `ReversalAuthorizationPort`: evaluates a typed action against the verified principal, tenant, ledger and original journal context.
+- Security already exposes `CurrentPrincipalContextPort`, returning `VerifiedPrincipalContext` with typed `Principal` and verified Foundation `TenantId`. Finance must consume it from the adapter boundary; do not introduce a duplicate `CurrentPrincipalPort`.
+- Security already exposes `AuthorizationServicePort.authorize(AccessRequest)`, `ResourceAuthorizationPort`, and the `AccessDecision` allow/deny result. The concrete ledger resource ID must be supplied so the current Security authorization service requires resource-level evaluation and denies when the evaluator is absent.
+- Finance should define a narrow application-owned `ReversalAuthorizationPort` only if the application needs to abstract the Security decision from its adapter. The adapter implements it by composing the actual Security SPI; do not make the Accounting domain/application depend directly on Security adapter classes.
 - `ReversalApprovalRepository`: tenant/ledger-scoped request/decision access for the Finance-owned approval lifecycle.
 - Existing `JournalPostingUnitOfWork`: remains the single financial transaction boundary.
 
-If the published Security SPI does not yet provide the required verified principal or authorization contract, keep the protected reversal endpoint disabled/fail-closed. Do not invent an SPI dependency or accept a string as a substitute.
+The Security SPI exists in source but its artifacts are still `0.1.0-SNAPSHOT` and Finance does not yet consume them. Do not add an unresolved dependency before publication/version alignment. Until then, keep the protected reversal endpoint disabled/fail-closed and never accept a caller-supplied actor string as a substitute.
 
 ### Transactional consumption
 
@@ -199,7 +200,7 @@ Publish through the transactional outbox. Do not write the audit record in a sep
 
 ## Delivery sequence
 
-1. Confirm the published Security verified-principal and authorization SPIs, and the Security ledger resource authorization integration prerequisites.
+1. Publish/version-align the existing Security verified-principal and authorization SPI artifacts; confirm operation-specific reversal permission semantics (the current Security action vocabulary is generic and includes PERFORM).
 2. Define Finance-owned reversal approval contracts and state machine in the accounting application/domain boundary.
 3. Add scoped persistence and append-only audit/outbox schema in a forward-only migration.
 4. Add authorization composition in the Finance adapter; fail closed when required Security ports are absent.
