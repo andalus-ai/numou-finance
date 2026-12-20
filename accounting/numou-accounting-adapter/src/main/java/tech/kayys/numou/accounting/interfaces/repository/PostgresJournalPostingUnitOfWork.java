@@ -52,6 +52,123 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 
+    @Override
+    public Uni<JournalEntryId> reverse(JournalEntryId originalId, JournalEntry reversalEntry,
+                                       List<OutboxEvent> outboxEvents, String sourceType, String sourceId) {
+        Objects.requireNonNull(originalId, "originalId");
+        Objects.requireNonNull(reversalEntry, "reversalEntry");
+        Objects.requireNonNull(outboxEvents, "outboxEvents");
+        if (reversalEntry.getStatus() != JournalEntry.EntryStatus.POSTED
+                || !originalId.equals(reversalEntry.getReversalOfEntryId())) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "A reversal must be POSTED and link to the supplied original journal"));
+        }
+        if (sourceType == null || sourceType.isBlank() || sourceId == null || sourceId.isBlank())
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "A stable reversal source type and idempotency key are required"));
+        for (OutboxEvent event : outboxEvents) {
+            if (!reversalEntry.tenantId().equals(event.tenantId())
+                    || !reversalEntry.ledgerId().equals(event.ledgerId()))
+                return Uni.createFrom().failure(new IllegalArgumentException(
+                        "Outbox event scope must match the reversal tenant and ledger"));
+        }
+        return Uni.createFrom().item(() -> executeReversal(originalId, reversalEntry,
+                List.copyOf(outboxEvents), sourceType, sourceId))
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+    }
+
+    private JournalEntryId executeReversal(JournalEntryId originalId, JournalEntry reversal,
+                                            List<OutboxEvent> events, String sourceType, String sourceId) {
+        try (Connection connection = dataSource.getConnection()) {
+            boolean autoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                lockOriginalJournal(connection, reversal, originalId);
+                JournalEntryId duplicate = reserveSourceIdentity(connection, reversal, sourceType, sourceId,
+                        reversalFingerprint(reversal));
+                if (duplicate != null) {
+                    connection.commit();
+                    return duplicate;
+                }
+                String existingReversal = findExistingReversal(connection, reversal, originalId);
+                if (existingReversal != null)
+                    throw new IllegalStateException("Journal already has a full reversal: " + existingReversal);
+                lockAndValidateFiscalPeriod(connection, reversal);
+                applyLockedAccountBalances(connection, reversal);
+                PostgresJournalEntryRepository.saveWithinTransaction(connection, reversal);
+                for (OutboxEvent event : events) PostgresOutboxRepository.save(connection, event);
+                connection.commit();
+                return reversal.id();
+            } catch (Exception failure) {
+                try { connection.rollback(); } catch (SQLException rollback) { failure.addSuppressed(rollback); }
+                if (failure instanceof RuntimeException runtime) throw runtime;
+                throw new IllegalStateException("Atomic journal reversal failed", failure);
+            } finally {
+                try { connection.setAutoCommit(autoCommit); } catch (SQLException ignored) { }
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to execute atomic journal reversal transaction", exception);
+        }
+    }
+
+    /** Lock order for reversal: original journal, idempotency identity, fiscal period, sorted accounts. */
+    private static void lockOriginalJournal(Connection connection, JournalEntry reversal,
+                                            JournalEntryId originalId) throws SQLException {
+        String sql = """
+            SELECT status
+              FROM accounting.journal_entry
+             WHERE id = ? AND tenant_id = ? AND ledger_id = ?
+             FOR UPDATE
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, originalId.value());
+            statement.setString(2, reversal.tenantId().value());
+            statement.setString(3, reversal.ledgerId().value());
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next())
+                    throw new IllegalArgumentException("Original journal not found in tenant/ledger scope");
+                if (!"POSTED".equals(rows.getString("status")))
+                    throw new IllegalStateException("Only a POSTED original journal can be reversed");
+            }
+        }
+    }
+
+    private static String findExistingReversal(Connection connection, JournalEntry reversal,
+                                                JournalEntryId originalId) throws SQLException {
+        String sql = """
+            SELECT id
+              FROM accounting.journal_entry
+             WHERE tenant_id = ? AND ledger_id = ? AND reversal_of_entry_id = ?
+               AND status = 'POSTED'
+             LIMIT 1
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, reversal.tenantId().value());
+            statement.setString(2, reversal.ledgerId().value());
+            statement.setObject(3, originalId.value());
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next() ? rows.getString("id") : null;
+            }
+        }
+    }
+
+    private static String reversalFingerprint(JournalEntry reversal) {
+        StringBuilder value = new StringBuilder(fingerprint(reversal));
+        appendFingerprintField(value, reversal.getReversalOfEntryId().value().toString());
+        appendFingerprintField(value, reversal.getEntryDate().toString());
+        appendFingerprintField(value, Objects.toString(reversal.getReversedBy(), ""));
+        return sha256(value.toString());
+    }
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        }
+    }
+
     private JournalEntryId executeCommit(JournalEntry entry, List<OutboxEvent> events,
                                          String sourceType, String sourceId) {
         try (Connection connection = dataSource.getConnection()) {
