@@ -84,7 +84,7 @@ class PostgresJournalPostingUnitOfWorkTest {
         assertEquals(entry.id(), unitOfWork.commit(entry, List.of(event), "invoice", "invoice-100").await().indefinitely());
         assertEquals(entry.id(), unitOfWork.commit(entry, List.of(event), "invoice", "invoice-100").await().indefinitely());
 
-        assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
+        assertEquals(0, new new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
         assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, revenue.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
@@ -164,6 +164,233 @@ class PostgresJournalPostingUnitOfWorkTest {
             assertEquals(1, countJournalsForTenant(tenant, ledger));
         } finally {
             executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void reversalKeepsOriginalImmutableAndIsIdempotent() throws Exception {
+        TenantRef tenant = TenantRef.of("tenant-immutable-reversal");
+        LedgerId ledger = LedgerId.of("primary");
+        Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
+        Account revenue = account(tenant, ledger, AccountType.REVENUE, "4000");
+        accounts.save(cash).await().indefinitely();
+        accounts.save(revenue).await().indefinitely();
+
+        JournalEntry original = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        unitOfWork.commit(original, List.of(), "invoice", "invoice-original-reversal").await().indefinitely();
+        java.time.LocalDate accountingDate = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        insertOpenPeriod(tenant, ledger, accountingDate);
+
+        JournalEntry reversal = createReversal(original, accountingDate, "admin", "Correcting wrong invoice");
+        String fingerprint = "a".repeat(64);
+        OutboxEvent event = reversalEvent(tenant, ledger, original.id(), reversal.id());
+        JournalEntryId committed = unitOfWork.reverse(original, reversal, List.of(event),
+                "reverse-invoice-100", fingerprint).await().indefinitely();
+
+        JournalEntry retryCandidate = createReversal(original, accountingDate, "admin", "Correcting wrong invoice");
+        JournalEntryId replayed = unitOfWork.reverse(original, retryCandidate,
+                List.of(reversalEvent(tenant, ledger, original.id(), retryCandidate.id())),
+                "reverse-invoice-100", fingerprint).await().indefinitely();
+
+        assertEquals(reversal.id(), committed);
+        assertEquals(committed, replayed);
+        JournalEntry persistedOriginal = journals.findById(tenant, ledger, original.id()).await().indefinitely().orElseThrow();
+        assertEquals(JournalEntry.EntryStatus.POSTED, persistedOriginal.getStatus());
+        assertNull(persistedOriginal.getReversalOfEntryId());
+        JournalEntry persistedReversal = journals.findById(tenant, ledger, committed).await().indefinitely().orElseThrow();
+        assertEquals(JournalEntry.EntryStatus.POSTED, persistedReversal.getStatus());
+        assertEquals(original.id(), persistedReversal.getReversalOfEntryId());
+        assertEquals(0, BigDecimal.ZERO.compareTo(accounts.findById(tenant, ledger, cash.id())
+                .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(accounts.findById(tenant, ledger, revenue.id())
+                .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
+        assertEquals(1, countOutboxEvents(tenant, ledger, "JournalEntryReversed"));
+        assertEquals(1, countReversals(tenant, ledger, original.id()));
+    }
+
+    @Test
+    void reversalOutboxFailureRollsBackAllWrites() throws Exception {
+        TenantRef tenant = TenantRef.of("tenant-reversal-rollback");
+        LedgerId ledger = LedgerId.of("primary");
+        Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
+        Account revenue = account(tenant, ledger, AccountType.REVENUE, "4000");
+        accounts.save(cash).await().indefinitely();
+        accounts.save(revenue).await().indefinitely();
+        JournalEntry original = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        unitOfWork.commit(original, List.of(), "invoice", "invoice-before-reversal-rollback").await().indefinitely();
+        java.time.LocalDate date = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        insertOpenPeriod(tenant, ledger, date);
+        JournalEntry reversal = createReversal(original, date, "admin", "Rollback test");
+        OutboxEvent invalid = OutboxEvent.of("JournalEntry", reversal.id().value().toString(),
+                "JournalEntryReversed", tenant, ledger, "not-json");
+
+        assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal, List.of(invalid),
+                "reverse-rollback", "b".repeat(64)).await().indefinitely());
+
+        assertEquals(JournalEntry.EntryStatus.POSTED,
+                journals.findById(tenant, ledger, original.id()).await().indefinitely().orElseThrow().getStatus());
+        assertTrue(journals.findById(tenant, ledger, reversal.id()).await().indefinitely().isEmpty());
+        assertEquals(0, countReversals(tenant, ledger, original.id()));
+        assertEquals(0, countIdempotency(tenant, ledger, "journal-reversal", "reverse-rollback"));
+        assertEquals(0, BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
+                .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
+    }
+
+    @Test
+    void reversalWithoutFiscalPeriodIsRejectedAndReservationRollsBack() {
+        TenantRef tenant = TenantRef.of("tenant-reversal-no-period");
+        LedgerId ledger = LedgerId.of("primary");
+        Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
+        Account revenue = account(tenant, ledger, AccountType.REVENUE, "4000");
+        accounts.save(cash).await().indefinitely();
+        accounts.save(revenue).await().indefinitely();
+        JournalEntry original = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        unitOfWork.commit(original, List.of(), "invoice", "invoice-no-reversal-period").await().indefinitely();
+        java.time.LocalDate date = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        JournalEntry reversal = createReversal(original, date, "admin", "No fiscal period");
+
+        assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal,
+                List.of(reversalEvent(tenant, ledger, original.id(), reversal.id())),
+                "reverse-no-period", "e".repeat(64)).await().indefinitely());
+
+        assertEquals(JournalEntry.EntryStatus.POSTED,
+                journals.findById(tenant, ledger, original.id()).await().indefinitely().orElseThrow().getStatus());
+        assertTrue(journals.findById(tenant, ledger, reversal.id()).await().indefinitely().isEmpty());
+        assertEquals(0, countIdempotency(tenant, ledger, "journal-reversal", "reverse-no-period"));
+        assertEquals(0, countReversals(tenant, ledger, original.id()));
+    }
+
+    @Test
+    void concurrentDifferentKeysCannotReverseSameOriginalTwice() throws Exception {
+        TenantRef tenant = TenantRef.of("tenant-concurrent-reversal");
+        LedgerId ledger = LedgerId.of("primary");
+        Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
+        Account revenue = account(tenant, ledger, AccountType.REVENUE, "4000");
+        accounts.save(cash).await().indefinitely();
+        accounts.save(revenue).await().indefinitely();
+        JournalEntry original = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        unitOfWork.commit(original, List.of(), "invoice", "invoice-concurrent-reversal").await().indefinitely();
+        java.time.LocalDate date = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        insertOpenPeriod(tenant, ledger, date);
+        JournalEntry first = createReversal(original, date, "admin-a", "Concurrent reversal A");
+        JournalEntry second = createReversal(original, date, "admin-b", "Concurrent reversal B");
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<JournalEntryId> one = executor.submit(() -> {
+                start.await();
+                return unitOfWork.reverse(original, first,
+                        List.of(reversalEvent(tenant, ledger, original.id(), first.id())),
+                        "reverse-concurrent-a", "c".repeat(64)).await().indefinitely();
+            });
+            Future<JournalEntryId> two = executor.submit(() -> {
+                start.await();
+                return unitOfWork.reverse(original, second,
+                        List.of(reversalEvent(tenant, ledger, original.id(), second.id())),
+                        "reverse-concurrent-b", "d".repeat(64)).await().indefinitely();
+            });
+            start.countDown();
+            int successes = 0;
+            int failures = 0;
+            for (Future<JournalEntryId> future : List.of(one, two)) {
+                try {
+                    assertNotNull(future.get(30, TimeUnit.SECONDS));
+                    successes++;
+                } catch (java.util.concurrent.ExecutionException expected) {
+                    failures++;
+                }
+            }
+            assertEquals(1, successes);
+            assertEquals(1, failures);
+            assertEquals(1, countReversals(tenant, ledger, original.id()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(accounts.findById(tenant, ledger, cash.id())
+                    .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
+            assertEquals(0, BigDecimal.ZERO.compareTo(accounts.findById(tenant, ledger, revenue.id())
+                    .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static JournalEntry createReversal(JournalEntry original, java.time.LocalDate date,
+            String actor, String reason) {
+        Instant instant = date.atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+        JournalEntry reversal = original.createImmutableStornoReversal(
+                JournalEntryId.generate(), "REV-" + UUID.randomUUID(), instant, actor, reason);
+        reversal.post(actor);
+        return reversal;
+    }
+
+    private static OutboxEvent reversalEvent(TenantRef tenant, LedgerId ledger,
+            JournalEntryId originalId, JournalEntryId reversalId) {
+        return OutboxEvent.of("JournalEntry", reversalId.value().toString(), "JournalEntryReversed",
+                tenant, ledger, "{\"schemaVersion\":1,\"originalJournalId\":\""
+                        + originalId.value() + "\",\"reversalJournalId\":\"" + reversalId.value() + "\"}");
+    }
+
+    private void insertOpenPeriod(TenantRef tenant, LedgerId ledger, java.time.LocalDate date) throws Exception {
+        try (var connection = dataSource.getConnection();
+             var insert = connection.prepareStatement("""
+                 INSERT INTO accounting.fiscal_period
+                     (id, tenant_id, ledger_id, period_number, period_name, start_date, end_date, status)
+                 VALUES (?, ?, ?, 1, 'Reversal period', ?, ?, 'OPEN')
+                 """)) {
+            insert.setString(1, UUID.randomUUID().toString());
+            insert.setString(2, tenant.value());
+            insert.setString(3, ledger.value());
+            insert.setObject(4, date);
+            insert.setObject(5, date);
+            insert.executeUpdate();
+        }
+    }
+
+    private int countReversals(TenantRef tenant, LedgerId ledger, JournalEntryId originalId) throws Exception {
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                 SELECT COUNT(*) FROM accounting.journal_entry
+                  WHERE tenant_id = ? AND ledger_id = ? AND reversal_of_entry_id = ?
+                 """)) {
+            statement.setString(1, tenant.value());
+            statement.setString(2, ledger.value());
+            statement.setString(3, originalId.value().toString());
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                return rows.getInt(1);
+            }
+        }
+    }
+
+    private int countOutboxEvents(TenantRef tenant, LedgerId ledger, String eventType) throws Exception {
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                 SELECT COUNT(*) FROM accounting.outbox_event
+                  WHERE tenant_id = ? AND ledger_id = ? AND event_type = ?
+                 """)) {
+            statement.setString(1, tenant.value());
+            statement.setString(2, ledger.value());
+            statement.setString(3, eventType);
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                return rows.getInt(1);
+            }
+        }
+    }
+
+    private int countIdempotency(TenantRef tenant, LedgerId ledger, String sourceType, String sourceId) throws Exception {
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                 SELECT COUNT(*) FROM accounting.journal_posting_idempotency
+                  WHERE tenant_id = ? AND ledger_id = ? AND source_type = ? AND source_id = ?
+                 """)) {
+            statement.setString(1, tenant.value());
+            statement.setString(2, ledger.value());
+            statement.setString(3, sourceType);
+            statement.setString(4, sourceId);
+            try (var rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                return rows.getInt(1);
+            }
         }
     }
 

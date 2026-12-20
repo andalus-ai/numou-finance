@@ -153,16 +153,40 @@ class GeneralLedgerAndReportingServiceTest {
         };
 
         complianceEngine = new AccountingComplianceEngine(ComplianceConfiguration.ifrsDefault());
-        JournalPostingUnitOfWork testUnitOfWork = (entry, events, sourceType, sourceId) -> Uni.createFrom().item(() -> {
-            for (JournalEntry.JournalLine line : entry.getLines()) {
-                Account account = accountStore.get(line.accountId());
-                if (account == null) throw new IllegalArgumentException("Account not found: " + line.accountId());
-                if (line.debit().isPositive()) account.debit(line.debit());
-                if (line.credit().isPositive()) account.credit(line.credit());
+        JournalPostingUnitOfWork testUnitOfWork = new JournalPostingUnitOfWork() {
+            @Override
+            public Uni<JournalEntryId> commit(JournalEntry entry, List<OutboxEvent> events,
+                    String sourceType, String sourceId) {
+                for (JournalEntry.JournalLine line : entry.getLines()) {
+                    Account account = accountStore.get(line.accountId());
+                    if (account == null) return Uni.createFrom().failure(
+                            new IllegalArgumentException("Account not found: " + line.accountId()));
+                    if (line.debit().isPositive()) account.debit(line.debit());
+                    if (line.credit().isPositive()) account.credit(line.credit());
+                }
+                journalStore.put(entry.id(), entry);
+                outboxEvents.addAll(events);
+                return Uni.createFrom().item(entry.id());
             }
-            journalStore.put(entry.id(), entry);
-            return entry.id();
-        });
+
+            @Override
+            public Uni<JournalEntryId> reverse(JournalEntry original, JournalEntry reversal,
+                    List<OutboxEvent> events, String idempotencyKey, String requestFingerprint) {
+                if (original.getStatus() != JournalEntry.EntryStatus.POSTED || original.isReversal()) {
+                    return Uni.createFrom().failure(new IllegalStateException("Original journal is not reversible"));
+                }
+                for (JournalEntry.JournalLine line : reversal.getLines()) {
+                    Account account = accountStore.get(line.accountId());
+                    if (account == null) return Uni.createFrom().failure(
+                            new IllegalArgumentException("Account not found: " + line.accountId()));
+                    if (line.debit().isPositive()) account.debit(line.debit());
+                    if (line.credit().isPositive()) account.credit(line.credit());
+                }
+                journalStore.put(reversal.id(), reversal);
+                outboxEvents.addAll(events);
+                return Uni.createFrom().item(reversal.id());
+            }
+        };
         JournalPostingService postingService = new JournalPostingService(
                 fiscalPeriodRepository, testUnitOfWork, complianceEngine, new ComplianceRulePipeline());
         glService = new GeneralLedgerService(postingService);
@@ -263,6 +287,12 @@ class GeneralLedgerAndReportingServiceTest {
         // Balances should be restored to 1000
         assertEquals(Money.of(1000L, usd), bank.getCurrentBalance());
         assertEquals(Money.of(1000L, usd), ap.getCurrentBalance());
-        assertEquals(JournalEntry.EntryStatus.REVERSED, journalStore.get(originalId).getStatus());
+        assertEquals(JournalEntry.EntryStatus.POSTED, journalStore.get(originalId).getStatus(),
+                "the original posted journal must remain immutable");
+        JournalEntry reversal = journalStore.values().stream()
+                .filter(entry -> originalId.equals(entry.getReversalOfEntryId()))
+                .findFirst().orElseThrow();
+        assertEquals(JournalEntry.EntryStatus.POSTED, reversal.getStatus());
+        assertEquals(originalId, reversal.getReversalOfEntryId());
     }
 }

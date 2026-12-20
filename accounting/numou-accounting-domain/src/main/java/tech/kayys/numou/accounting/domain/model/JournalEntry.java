@@ -194,36 +194,41 @@ public final class JournalEntry extends AbstractAggregateRoot<JournalEntryId> im
     }
 
     public JournalEntry createStornoReversal(JournalEntryId newId, String newEntryNumber, Instant newEntryDate, String by, String reason) {
+        JournalEntry reversal = createStornoReversalInternal(newId, newEntryNumber, newEntryDate, by, reason);
+        raise(JournalEntryReversed.of(tenantId, ledgerId, id, newId, by, reason, null, null));
+        return reversal;
+    }
+
+    /**
+     * Creates the inverse journal without raising an event or changing this original aggregate.
+     * The caller must persist the new reversal and its outbox event atomically.
+     */
+    public JournalEntry createImmutableStornoReversal(
+            JournalEntryId newId, String newEntryNumber, Instant newEntryDate, String by, String reason) {
+        return createStornoReversalInternal(newId, newEntryNumber, newEntryDate, by, reason);
+    }
+
+    private JournalEntry createStornoReversalInternal(
+            JournalEntryId newId, String newEntryNumber, Instant newEntryDate, String by, String reason) {
         if (this.status != EntryStatus.POSTED) {
             throw new IllegalStateException("Cannot create reversal for unposted entry");
         }
+        if (this.isReversal()) {
+            throw new IllegalStateException("A reversal journal cannot be fully reversed");
+        }
         JournalEntry reversal = new JournalEntry(
-                newId,
-                tenantId,
-                ledgerId,
-                newEntryNumber,
-                newEntryDate,
-                "REVERSAL [" + this.entryNumber + "]: " + (reason != null ? reason : this.description)
-        );
+                newId, tenantId, ledgerId, newEntryNumber, newEntryDate,
+                "REVERSAL [" + this.entryNumber + "]: " + (reason != null ? reason : this.description));
         reversal.shariaContractType = this.shariaContractType;
         reversal.reversalOfEntryId = this.id;
         reversal.reversedBy = by;
         reversal.reversalDate = newEntryDate;
-
         for (JournalLine line : this.lines) {
             reversal.addLine(new JournalLine(
-                    line.accountId(),
-                    line.credit(),
-                    line.debit(),
-                    "Reversal of line: " + line.description(),
-                    line.contractType(),
-                    line.baseCredit(),
-                    line.baseDebit(),
-                    line.dimensions()
-            ));
+                    line.accountId(), line.credit(), line.debit(),
+                    "Reversal of line: " + line.description(), line.contractType(),
+                    line.baseCredit(), line.baseDebit(), line.dimensions()));
         }
-
-        raise(JournalEntryReversed.of(tenantId, ledgerId, id, newId, by, reason, null, null));
         return reversal;
     }
 

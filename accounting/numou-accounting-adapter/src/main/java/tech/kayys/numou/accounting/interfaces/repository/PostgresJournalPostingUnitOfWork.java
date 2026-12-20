@@ -156,6 +156,129 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
         }
     }
 
+    @Override
+    public Uni<JournalEntryId> reverse(JournalEntry originalSnapshot, JournalEntry reversal,
+            List<OutboxEvent> outboxEvents, String idempotencyKey, String requestFingerprint) {
+        Objects.requireNonNull(originalSnapshot, "originalSnapshot");
+        Objects.requireNonNull(reversal, "reversal");
+        Objects.requireNonNull(outboxEvents, "outboxEvents");
+        if (originalSnapshot.getStatus() != JournalEntry.EntryStatus.POSTED || originalSnapshot.isReversal()) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "Only an original POSTED journal can be fully reversed"));
+        }
+        if (reversal.getStatus() != JournalEntry.EntryStatus.POSTED
+                || !originalSnapshot.id().equals(reversal.getReversalOfEntryId())
+                || !originalSnapshot.tenantId().equals(reversal.tenantId())
+                || !originalSnapshot.ledgerId().equals(reversal.ledgerId())) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "Reversal journal must be POSTED and linked to the original in the same tenant/ledger"));
+        }
+        if (idempotencyKey == null || idempotencyKey.isBlank()
+                || requestFingerprint == null || !requestFingerprint.matches("[0-9a-f]{64}")) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "A stable idempotency key and SHA-256 request fingerprint are required"));
+        }
+        for (OutboxEvent event : outboxEvents) {
+            if (!reversal.tenantId().equals(event.tenantId()) || !reversal.ledgerId().equals(event.ledgerId())) {
+                return Uni.createFrom().failure(new IllegalArgumentException(
+                        "Outbox event scope must match the reversal tenant and ledger"));
+            }
+        }
+        return Uni.createFrom().item(() -> executeReverse(originalSnapshot, reversal,
+                List.copyOf(outboxEvents), idempotencyKey, requestFingerprint))
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+    }
+
+    private JournalEntryId executeReverse(JournalEntry originalSnapshot, JournalEntry reversal,
+            List<OutboxEvent> events, String idempotencyKey, String requestFingerprint) {
+        try (Connection connection = dataSource.getConnection()) {
+            boolean autoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                JournalEntryId duplicate = reserveSourceIdentity(connection, reversal,
+                        "journal-reversal", idempotencyKey, requestFingerprint);
+                if (duplicate != null) {
+                    connection.commit();
+                    return duplicate;
+                }
+
+                JournalEntry original = PostgresJournalEntryRepository.findByIdForUpdate(
+                        connection, reversal.tenantId(), reversal.ledgerId(), originalSnapshot.id())
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Original journal not found in tenant/ledger scope"));
+                if (original.getStatus() != JournalEntry.EntryStatus.POSTED || original.isReversal()) {
+                    throw new IllegalStateException("Only an original POSTED journal can be fully reversed");
+                }
+                if (!fingerprint(original).equals(fingerprint(originalSnapshot))) {
+                    throw new IllegalStateException("Original journal changed after reversal request was prepared");
+                }
+                if (hasFullReversal(connection, reversal, original.id())) {
+                    throw new IllegalStateException("Original journal already has a full reversal");
+                }
+
+                lockAndRequireOpenFiscalPeriod(connection, reversal);
+                applyLockedAccountBalances(connection, reversal);
+                PostgresJournalEntryRepository.saveWithinTransaction(connection, reversal);
+                for (OutboxEvent event : events) PostgresOutboxRepository.save(connection, event);
+                connection.commit();
+                return reversal.id();
+            } catch (Exception failure) {
+                try { connection.rollback(); } catch (SQLException rollback) { failure.addSuppressed(rollback); }
+                if (failure instanceof RuntimeException runtime) throw runtime;
+                throw new IllegalStateException("Atomic journal reversal failed", failure);
+            } finally {
+                try { connection.setAutoCommit(autoCommit); } catch (SQLException ignored) { }
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to execute atomic journal reversal transaction", exception);
+        }
+    }
+
+    private static boolean hasFullReversal(Connection connection, JournalEntry reversal,
+            JournalEntryId originalId) throws SQLException {
+        String sql = """
+            SELECT id FROM accounting.journal_entry
+             WHERE tenant_id = ? AND ledger_id = ? AND reversal_of_entry_id = ?
+             LIMIT 1
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, reversal.tenantId().value());
+            statement.setString(2, reversal.ledgerId().value());
+            statement.setString(3, originalId.value().toString());
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next();
+            }
+        }
+    }
+
+    private void lockAndRequireOpenFiscalPeriod(Connection connection, JournalEntry reversal) throws SQLException {
+        LocalDate accountingDate = LocalDate.ofInstant(reversal.getEntryDate(), ZoneOffset.UTC);
+        String sql = """
+            SELECT period_name, status
+              FROM accounting.fiscal_period
+             WHERE tenant_id = ? AND ledger_id = ?
+               AND start_date <= ? AND end_date >= ?
+             ORDER BY start_date DESC
+             LIMIT 1
+             FOR UPDATE
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, reversal.tenantId().value());
+            statement.setString(2, reversal.ledgerId().value());
+            statement.setObject(3, accountingDate);
+            statement.setObject(4, accountingDate);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next()) {
+                    throw new IllegalStateException("No fiscal period covers reversal accounting date " + accountingDate);
+                }
+                if (!"OPEN".equals(rows.getString("status"))) {
+                    throw new IllegalStateException("Cannot reverse into closed or locked fiscal period: "
+                            + rows.getString("period_name"));
+                }
+            }
+        }
+    }
+
     private static String fingerprint(JournalEntry entry) {
         StringBuilder value = new StringBuilder();
         appendFingerprintField(value, entry.tenantId().value());
