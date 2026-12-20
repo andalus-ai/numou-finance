@@ -93,7 +93,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
                 String existingReversal = findExistingReversal(connection, reversal, originalId);
                 if (existingReversal != null)
                     throw new IllegalStateException("Journal already has a full reversal: " + existingReversal);
-                lockAndValidateFiscalPeriod(connection, reversal);
+                lockAndValidateReversalFiscalPeriod(connection, reversal);
                 applyLockedAccountBalances(connection, reversal);
                 PostgresJournalEntryRepository.saveWithinTransaction(connection, reversal);
                 for (OutboxEvent event : events) PostgresOutboxRepository.save(connection, event);
@@ -228,6 +228,34 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
                     throw new IllegalStateException("Cannot post entry into closed or locked fiscal period: "
                             + rows.getString("period_name"));
                 }
+            }
+        }
+    }
+
+    /** Reversals require an explicitly selected, existing correction period. */
+    private void lockAndValidateReversalFiscalPeriod(Connection connection, JournalEntry entry) throws SQLException {
+        LocalDate accountingDate = LocalDate.ofInstant(entry.getEntryDate(), ZoneOffset.UTC);
+        String sql = """
+            SELECT period_name, status
+              FROM accounting.fiscal_period
+             WHERE tenant_id = ? AND ledger_id = ?
+               AND start_date <= ? AND end_date >= ?
+             ORDER BY start_date DESC
+             LIMIT 1
+             FOR UPDATE
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, entry.tenantId().value());
+            statement.setString(2, entry.ledgerId().value());
+            statement.setObject(3, accountingDate);
+            statement.setObject(4, accountingDate);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next())
+                    throw new IllegalStateException("No fiscal period exists for reversal accounting date: "
+                            + accountingDate);
+                if (!"OPEN".equals(rows.getString("status")))
+                    throw new IllegalStateException("Cannot reverse into closed or locked fiscal period: "
+                            + rows.getString("period_name"));
             }
         }
     }
