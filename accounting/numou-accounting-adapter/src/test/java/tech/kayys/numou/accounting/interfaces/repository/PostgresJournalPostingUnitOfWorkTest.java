@@ -84,9 +84,9 @@ class PostgresJournalPostingUnitOfWorkTest {
         assertEquals(entry.id(), unitOfWork.commit(entry, List.of(event), "invoice", "invoice-100").await().indefinitely());
         assertEquals(entry.id(), unitOfWork.commit(entry, List.of(event), "invoice", "invoice-100").await().indefinitely());
 
-        assertEquals(0, new new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
+        assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
-        assertEquals(0, new new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, revenue.id())
+        assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, revenue.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
         assertEquals(JournalEntry.EntryStatus.POSTED, journals.findById(tenant, ledger, entry.id())
                 .await().indefinitely().orElseThrow().getStatus());
@@ -123,7 +123,7 @@ class PostgresJournalPostingUnitOfWorkTest {
                 .await().indefinitely();
         assertEquals(first.id(), original);
         assertEquals(first.id(), duplicate);
-        assertEquals(0, new new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
+        assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
         assertTrue(journals.findById(tenant, ledger, replay.id()).await().indefinitely().isEmpty());
     }
@@ -159,7 +159,7 @@ class PostgresJournalPostingUnitOfWorkTest {
             JournalEntryId firstResult = one.get(30, TimeUnit.SECONDS);
             JournalEntryId secondResult = two.get(30, TimeUnit.SECONDS);
             assertEquals(firstResult, secondResult);
-            assertEquals(0, new new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
+            assertEquals(0, new BigDecimal("100.00").compareTo(accounts.findById(tenant, ledger, cash.id())
                     .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
             assertEquals(1, countJournalsForTenant(tenant, ledger));
         } finally {
@@ -533,7 +533,7 @@ class PostgresJournalPostingUnitOfWorkTest {
             TenantRef tenant, LedgerId ledger, AccountId debitAccount, AccountId creditAccount) {
         JournalEntry entry = new JournalEntry(JournalEntryId.generate(), tenant, ledger,
                 "JE-" + System.nanoTime(), Instant.now(), "Atomic posting integration test");
-        Money amount = Money.of(new new BigDecimal("100.00"), Currency.IDR());
+        Money amount = Money.of(new BigDecimal("100.00"), Currency.IDR());
         entry.addLine(debitAccount, amount, Money.zero(Currency.IDR()), "Cash debit");
         entry.addLine(creditAccount, Money.zero(Currency.IDR()), amount, "Revenue credit");
         entry.post("integration-test");
