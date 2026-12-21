@@ -14,25 +14,36 @@
     <name>Finance - Payment REST</name>
 
     <dependencies>
-        <!-- Payment Core -->
+        <!-- Legacy Payment REST implementation remains available during migration. -->
         <dependency>
             <groupId>tech.kayys.numou</groupId>
             <artifactId>numou-payment-core</artifactId>
         </dependency>
-
-        <!-- Payment Method -->
         <dependency>
             <groupId>tech.kayys.numou</groupId>
             <artifactId>numou-payment-method</artifactId>
         </dependency>
-
-        <!-- Payment Gateway -->
         <dependency>
             <groupId>tech.kayys.numou</groupId>
             <artifactId>numou-payment-gateway</artifactId>
         </dependency>
 
-        <!-- Quarkus REST -->
+        <!-- Versioned application-port API and default Numou runtime composition. -->
+        <dependency>
+            <groupId>tech.kayys.numou</groupId>
+            <artifactId>numou-payment-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tech.kayys.numou</groupId>
+            <artifactId>numou-payment-postgres-adapter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tech.kayys.numou</groupId>
+            <artifactId>numou-security-adapter</artifactId>
+            <version>0.1.0-SNAPSHOT</version>
+        </dependency>
+
+        <!-- Quarkus REST and CDI. -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-rest</artifactId>
@@ -41,20 +52,26 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-rest-jackson</artifactId>
         </dependency>
-
-        <!-- CDI -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-arc</artifactId>
         </dependency>
-
-        <!-- Logging -->
         <dependency>
             <groupId>org.jboss.logging</groupId>
             <artifactId>jboss-logging</artifactId>
         </dependency>
 
-        <!-- Testing -->
+        <!-- Existing REST tests use H2; PostgreSQL is the production adapter database. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-jdbc-h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-jdbc-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-junit5</artifactId>
@@ -63,11 +80,6 @@
         <dependency>
             <groupId>io.rest-assured</groupId>
             <artifactId>rest-assured</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-jdbc-h2</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
