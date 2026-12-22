@@ -18,20 +18,20 @@ payment application contract.
 
 ## Authentication regression coverage
 
-The versioned REST resource now has focused unit regression tests for create,
-lookup, and refund. Each test supplies a tenant header but no verified
-Numou Security principal context and asserts HTTP 401. The application port is
-a fail-fast test double, proving that unauthenticated requests do not reach
-payment operations.
+The versioned REST resource has both direct unit tests and Quarkus HTTP tests
+for create, lookup, and refund. Each HTTP test supplies a tenant header but no
+authenticated Numou Security principal and expects HTTP 401 with the stable
+\`UNAUTHENTICATED\` error code. The direct unit tests also use a fail-fast
+application-port test double to prove that no payment operation is invoked.
 
-The existing PostgreSQL adapter tests continue to cover durable idempotency,
+These Quarkus tests exercise route discovery and CDI composition in the REST
+test runtime. Existing PostgreSQL adapter tests cover durable idempotency,
 tenant-scoped reads, refunds, outbox writes, and adapter authorization behavior.
 
-## What this milestone does not claim
+## Remaining production acceptance gate
 
-These tests do not simulate an authenticated OIDC request or start the complete
-REST + Security + PostgreSQL CDI graph. That requires an integration-test host
-with explicit OIDC test identity configuration and a PostgreSQL service. The
-next runtime acceptance gate remains authenticated HTTP tests using two
-verified tenant principals, plus HTTP idempotency replay/conflict and refund
-scenarios.
+M13 does not simulate authenticated OIDC identities or prove the complete
+REST + Security + PostgreSQL graph with a verified principal. The next gate is
+authenticated HTTP tests using two verified tenant principals, plus HTTP
+idempotency replay/conflict and refund scenarios against PostgreSQL. No live
+provider processing or settlement readiness is claimed.
