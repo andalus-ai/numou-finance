@@ -95,3 +95,19 @@ The current implementation is not ready for a narrow status-field change. Revers
 ## Verification status
 
 This is a source-audit/design-gate change. It does not change runtime behavior or schema. The source findings were inspected against current `main`; Maven tests are not applicable to this documentation-only milestone. The next implementation PR must add unit and PostgreSQL/Testcontainers coverage before it is considered complete.
+
+
+## M1.2e-b implementation status — in review
+
+The implementation branch introduces the following changes:
+
+- `ReverseJournalEntryCommand` now carries an explicit accounting date and stable idempotency key; the old constructors remain deprecated compatibility bridges.
+- `JournalEntryReversalService` delegates all durable work to the atomic posting unit-of-work port. It no longer changes the original journal status or saves accounts/journals/outbox separately.
+- The PostgreSQL unit of work locks the original journal in tenant/ledger scope, reserves the existing journal-posting idempotency identity, validates an existing OPEN correction period, locks affected accounts in deterministic order, and commits the reversal journal, balances and outbox together.
+- The original journal remains POSTED. The reversal is a separate POSTED journal whose `reversal_of_entry_id` points to the original.
+- A versioned `JournalEntryReversed` JSON outbox payload identifies both journal IDs, tenant, ledger, accounting date, actor and reason.
+- Migration V18 adds a partial unique index for one POSTED reversal per original. It deliberately fails if historical duplicate reversal links are found, requiring reconciliation before rollout.
+
+### Remaining verification gate
+
+This branch is not production-ready until CI and PostgreSQL/Testcontainers coverage prove: concurrent attempts with the same and different idempotency keys; same-key payload conflict; cross-tenant/ledger isolation; closed/missing period rejection; missing account and outbox/journal persistence rollback; and exact original-journal immutability. The current in-memory application test is only a contract regression test and is not a substitute for adapter concurrency tests.

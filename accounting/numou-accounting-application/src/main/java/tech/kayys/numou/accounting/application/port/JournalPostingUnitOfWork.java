@@ -13,13 +13,13 @@ public interface JournalPostingUnitOfWork {
                                String sourceType, String sourceId);
 
     /**
-     * Atomically persists a full immutable reversal. The original snapshot is used
-     * for semantic validation; the adapter must reload and lock the durable original
-     * inside the same transaction before applying any writes.
+     * Atomically records a full storno reversal without changing the original posted journal.
+     * Implementations must lock the original in tenant/ledger scope, enforce one reversal per
+     * original, reserve the supplied source identity, validate the accounting period, lock
+     * accounts deterministically, and commit journal, balances and outbox together.
      */
-    default Uni<JournalEntryId> reverse(JournalEntry originalSnapshot, JournalEntry postedReversal,
-                                List<OutboxEvent> outboxEvents, String idempotencyKey,
-                                String requestFingerprint) {
+    default Uni<JournalEntryId> reverse(JournalEntryId originalId, JournalEntry reversalEntry,
+                                        List<OutboxEvent> outboxEvents, String sourceType, String sourceId) {
         return Uni.createFrom().failure(new UnsupportedOperationException(
                 "Atomic journal reversal is not supported by this unit-of-work adapter"));
     }
