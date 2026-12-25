@@ -44,22 +44,22 @@ The existing location under `accounting/accounting-capabilities/numou-accounting
 
 ## 4. Treasury versus Accounting Treasury
 
-The repository has two distinct implementation areas:
-- `common/treasury/numou-treasury-*`: Treasury domain, application and adapter modules.
-- `accounting/numou-accounting-treasury`: accounting-package treasury services and models.
+The repository has two distinct implementation areas, but they do not model the same capability:
+- `accounting/numou-accounting-treasury`: enterprise treasury operations (bank accounts, cash positions, payment batches, liquidity, FX, cash pools, netting, debt and investments). This is currently placed under Accounting even though its operational ownership belongs to Treasury.
+- `common/treasury/numou-treasury-*`: cashier/register drawer sessions, cash movements and Z-reports. This is Cash Drawer / Till Management, not enterprise Treasury. Its eventual home must be decided with POS/Commerce consumers.
 
 Adopt this ownership split:
 
 | Concern | Owner |
 |---|---|
-| Cash position, liquidity forecast, cash pool, debt/investment operations | Treasury |
+| Bank accounts, cash positions, liquidity forecast, cash pools, netting, debt/investment operations | Treasury |
 | Bank connectivity and provider-specific credentials/adapters | Treasury infrastructure adapters |
 | Payment batch execution coordination | Payment/Treasury through explicit contracts, depending on the lifecycle |
 | Ledger accounts, journal posting and period controls | Accounting |
 | Mapping treasury movements to ledger entries | Accounting integration adapter/application use case |
 | Accounting reconciliation view of bank movements | Accounting consumes Treasury/Bank statement references; Treasury retains bank movement ownership |
 
-Do not immediately delete or rename either module. First map every public type, service, test and consumer in both trees. Then migrate duplicated cash/liquidity aggregates into Treasury and retain only Accounting-facing ports, mapping policies or posting adapters in the Accounting module. Preserve artifact compatibility through a staged deprecation if published consumers exist.
+Do not immediately delete or rename either module. First map every public type, service, test and consumer in both trees. Migrate enterprise treasury operations out of the Accounting package into Treasury and retain only Accounting-facing ports, mapping policies or posting adapters in Accounting. Keep cash-drawer/till sessions separate; decide their home with POS/Commerce consumers rather than merging them into enterprise Treasury. Preserve artifact compatibility through a staged deprecation if published consumers exist.
 
 ## 5. Tax versus Accounting Tax
 
@@ -129,7 +129,7 @@ Domain modules depend only on neutral domain primitives and other explicitly app
 - [ ] Dependency graph for Accounting Domain, Islamic Finance, Multitenancy, Tax, Treasury and Document is recorded from actual POMs and source imports.
 - [ ] No duplicate Money implementation exists in Finance.
 - [ ] Islamic Finance uses Accounting application contracts for ledger effects; Accounting Domain does not require Islamic implementation types. The current direct Domain → Islamic Finance dependency is a known violation to remove after import/consumer inventory.
-- [ ] Treasury aggregates have one authoritative owner; Accounting Treasury is limited to accounting integration.
+- [ ] Enterprise treasury aggregates have one authoritative owner; Accounting Treasury is limited to accounting integration. Cash-drawer/till sessions remain a distinct capability with an explicit owner.
 - [ ] Tax calculation/policy has one authoritative owner; Accounting Tax is limited to accounting classification and posting integration.
 - [ ] Document remains a separate capability with a versioned public integration contract.
 - [ ] Quarkus platform versions are aligned or explicitly documented as a temporary migration exception.
