@@ -279,13 +279,13 @@ class PostgresJournalPostingUnitOfWorkTest {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
         try {
-            Future<JournalEntryId> one = executor.submit(() -> {
+            Future<JournalEntryId> one = executor.submit((java.util.concurrent.Callable<JournalEntryId>) () -> {
                 start.await();
                 return unitOfWork.reverse(original, first,
                         List.of(reversalEvent(tenant, ledger, original.id(), first.id())),
                         "reverse-concurrent-a", "c".repeat(64)).await().indefinitely();
             });
-            Future<JournalEntryId> two = executor.submit(() -> {
+            Future<JournalEntryId> two = executor.submit((java.util.concurrent.Callable<JournalEntryId>) () -> {
                 start.await();
                 return unitOfWork.reverse(original, second,
                         List.of(reversalEvent(tenant, ledger, original.id(), second.id())),

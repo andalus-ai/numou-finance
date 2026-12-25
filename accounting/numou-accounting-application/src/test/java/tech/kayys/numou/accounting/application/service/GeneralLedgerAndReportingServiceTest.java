@@ -98,12 +98,19 @@ class GeneralLedgerAndReportingServiceTest {
 
         journalEntryRepository = new JournalEntryRepository() {
             @Override
-            public Uni<Optional<JournalEntry>> findById(JournalEntryId id) {
-                return Uni.createFrom().item(Optional.ofNullable(journalStore.get(id)));
+            public Uni<Optional<JournalEntry>> findById(
+                    tech.kayys.numou.accounting.domain.multitenancy.TenantRef tenantId,
+                    tech.kayys.numou.accounting.domain.ledger.LedgerId ledgerId,
+                    JournalEntryId id) {
+                return Uni.createFrom().item(Optional.ofNullable(journalStore.get(id))
+                        .filter(entry -> entry.tenantId().equals(tenantId) && entry.ledgerId().equals(ledgerId)));
             }
             @Override
-            public Uni<List<JournalEntry>> findAll() {
-                return Uni.createFrom().item(new ArrayList<>(journalStore.values()));
+            public Uni<List<JournalEntry>> findAll(
+                    tech.kayys.numou.accounting.domain.multitenancy.TenantRef tenantId,
+                    tech.kayys.numou.accounting.domain.ledger.LedgerId ledgerId) {
+                return Uni.createFrom().item(journalStore.values().stream()
+                        .filter(entry -> entry.tenantId().equals(tenantId) && entry.ledgerId().equals(ledgerId)).toList());
             }
             @Override
             public Uni<Void> save(JournalEntry entry) {
