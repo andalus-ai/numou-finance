@@ -12,16 +12,15 @@ Finance owns:
 - Billing and receivables/payables: invoices, obligations, allocation, collection and settlement scheduling.
 - Treasury, tax, subscription finance and settlement.
 - Syirkah finance: contract-linked financial calculations, profit distribution, liability settlement and accounting integration.
-- Budget: budget planning, commitments, controls, forecasting and allocation, subject to migration inventory and acceptance.
 
-Finance does not own commerce orders, procurement facts, customer/person identity, tenant lifecycle, authentication policy or source-domain earning eligibility.
+Finance does not own Budget, commerce orders, procurement facts, customer/person identity, tenant lifecycle, authentication policy or source-domain earning eligibility.
 
 ## Non-negotiable boundaries
 
 - Payment execution is not accounting posting.
 - Wallet balance/movement is not a payment status or a journal entry.
 - Billing/invoicing is not revenue recognition.
-- Budget authorization is not spend execution or purchasing.
+- Budget is owned by the separate `andalus-ai/numou-budget` capability. Finance consumes versioned budget references and authorization/commitment outcomes; it does not own budget plans, allocations, commitments, controls, forecasts, balances or availability decisions.
 - A successful payment does not prove that a journal was posted.
 - A source capability owns the commercial/service fact; Finance owns the resulting financial obligation and posting.
 - Keep shared `Money` primitives in Numou Core/Foundation. Do not introduce a competing Money implementation here.
