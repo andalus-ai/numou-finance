@@ -238,7 +238,7 @@ class PostgresJournalPostingUnitOfWorkTest {
     }
 
     @Test
-    void reversalWithoutFiscalPeriodIsRejectedAndReservationRollsBack() {
+    void reversalWithoutFiscalPeriodIsRejectedAndReservationRollsBack() throws Exception {
         TenantRef tenant = TenantRef.of("tenant-reversal-no-period");
         LedgerId ledger = LedgerId.of("primary");
         Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
