@@ -82,8 +82,14 @@ class CqrsAndOutboxTest {
         };
 
         journalRepo = new JournalEntryRepository() {
-            @Override public Uni<Optional<JournalEntry>> findById(JournalEntryId id) { return Uni.createFrom().item(Optional.ofNullable(journals.get(id))); }
-            @Override public Uni<List<JournalEntry>> findAll() { return Uni.createFrom().item(new ArrayList<>(journals.values())); }
+            @Override public Uni<Optional<JournalEntry>> findById(TenantRef tenantId, LedgerId ledgerId, JournalEntryId id) {
+                return Uni.createFrom().item(Optional.ofNullable(journals.get(id))
+                        .filter(entry -> entry.tenantId().equals(tenantId) && entry.ledgerId().equals(ledgerId)));
+            }
+            @Override public Uni<List<JournalEntry>> findAll(TenantRef tenantId, LedgerId ledgerId) {
+                return Uni.createFrom().item(journals.values().stream()
+                        .filter(entry -> entry.tenantId().equals(tenantId) && entry.ledgerId().equals(ledgerId)).toList());
+            }
             @Override public Uni<Void> save(JournalEntry je) { journals.put(je.id(), je); return Uni.createFrom().voidItem(); }
         };
 
@@ -123,32 +129,57 @@ class CqrsAndOutboxTest {
         AccountingComplianceEngine engine = new AccountingComplianceEngine(ComplianceConfiguration.ifrsDefault());
         ComplianceRulePipeline pipeline = new ComplianceRulePipeline();
 
-        JournalPostingUnitOfWork postingUnitOfWork = (entry, events, sourceType, sourceId) -> {
-            // Validate the full write set before mutating any in-memory state.
-            for (JournalEntry.JournalLine line : entry.getLines()) {
-                Account account = accounts.get(line.accountId());
-                if (account == null
-                        || !account.tenantId().equals(entry.tenantId())
-                        || !account.ledgerId().equals(entry.ledgerId())) {
-                    return Uni.createFrom().failure(
-                            new IllegalArgumentException("Account not found in journal scope: " + line.accountId()));
+        JournalPostingUnitOfWork postingUnitOfWork = new JournalPostingUnitOfWork() {
+            @Override
+            public Uni<JournalEntryId> commit(JournalEntry entry, List<OutboxEvent> events,
+                    String sourceType, String sourceId) {
+                for (JournalEntry.JournalLine line : entry.getLines()) {
+                    Account account = accounts.get(line.accountId());
+                    if (account == null || !account.tenantId().equals(entry.tenantId())
+                            || !account.ledgerId().equals(entry.ledgerId())) {
+                        return Uni.createFrom().failure(
+                                new IllegalArgumentException("Account not found in journal scope: " + line.accountId()));
+                    }
                 }
+                for (JournalEntry.JournalLine line : entry.getLines()) {
+                    Account account = accounts.get(line.accountId());
+                    if (line.debit().isPositive()) account.debit(line.debit());
+                    if (line.credit().isPositive()) account.credit(line.credit());
+                }
+                journals.put(entry.id(), entry);
+                outboxList.addAll(events);
+                return Uni.createFrom().item(entry.id());
             }
-            for (JournalEntry.JournalLine line : entry.getLines()) {
-                Account account = accounts.get(line.accountId());
-                if (line.debit().isPositive()) account.debit(line.debit());
-                if (line.credit().isPositive()) account.credit(line.credit());
+
+            @Override
+            public Uni<JournalEntryId> reverse(JournalEntry original, JournalEntry reversal,
+                    List<OutboxEvent> events, String idempotencyKey, String requestFingerprint) {
+                if (original.getStatus() != JournalEntry.EntryStatus.POSTED || original.isReversal()) {
+                    return Uni.createFrom().failure(new IllegalStateException("Original journal is not reversible"));
+                }
+                for (JournalEntry.JournalLine line : reversal.getLines()) {
+                    Account account = accounts.get(line.accountId());
+                    if (account == null || !account.tenantId().equals(reversal.tenantId())
+                            || !account.ledgerId().equals(reversal.ledgerId())) {
+                        return Uni.createFrom().failure(
+                                new IllegalArgumentException("Reversal account not found in scope: " + line.accountId()));
+                    }
+                }
+                for (JournalEntry.JournalLine line : reversal.getLines()) {
+                    Account account = accounts.get(line.accountId());
+                    if (line.debit().isPositive()) account.debit(line.debit());
+                    if (line.credit().isPositive()) account.credit(line.credit());
+                }
+                journals.put(reversal.id(), reversal);
+                outboxList.addAll(events);
+                return Uni.createFrom().item(reversal.id());
             }
-            journals.put(entry.id(), entry);
-            outboxList.addAll(events);
-            return Uni.createFrom().item(entry.id());
         };
         JournalPostingService postingService =
                 new JournalPostingService(periodRepo, postingUnitOfWork, engine, pipeline);
         commandBus.registerHandler(PostJournalEntryCommand.class, new PostJournalEntryHandler(postingService));
         commandBus.registerHandler(CreateAccountCommand.class, new CreateAccountHandler(accountRepo, outboxRepo));
-        JournalEntryReversalService reversalService =
-                new JournalEntryReversalService(journalRepo, accountRepo, outboxRepo);
+        JournalEntryReversalService reversalService = new JournalEntryReversalService(journalRepo, postingUnitOfWork);
         commandBus.registerHandler(ReverseJournalEntryCommand.class, new ReverseJournalEntryHandler(reversalService));
 
         FinancialReportingService reportingService = new FinancialReportingService(accountRepo);

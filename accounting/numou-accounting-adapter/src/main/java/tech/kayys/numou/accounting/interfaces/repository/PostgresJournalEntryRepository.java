@@ -194,6 +194,19 @@ public final class PostgresJournalEntryRepository implements JournalEntryReposit
         }
     }
 
+    static Optional<JournalEntry> findByIdForUpdate(
+            Connection connection, TenantRef tenantId, LedgerId ledgerId, JournalEntryId id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                HEADER_SELECT + " WHERE tenant_id = ? AND ledger_id = ? AND id = ? FOR UPDATE")) {
+            statement.setString(1, tenantId.value());
+            statement.setString(2, ledgerId.value());
+            statement.setString(3, id.value().toString());
+            try (ResultSet row = statement.executeQuery()) {
+                return row.next() ? Optional.of(readAggregate(connection, row)) : Optional.empty();
+            }
+        }
+    }
+
     private Optional<JournalEntry> queryOne(TenantRef tenantId, LedgerId ledgerId, JournalEntryId id) {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(

@@ -14,6 +14,10 @@ public record ReverseJournalEntryCommand(
         JournalEntryId journalEntryId,
         TenantRef tenantId,
         LedgerId ledgerId,
+        LocalDate accountingDate,
+        String idempotencyKey,
+        String correlationId,
+        String causationId,
         String reversedBy,
         String reason,
         LocalDate accountingDate,
@@ -36,6 +40,27 @@ public record ReverseJournalEntryCommand(
         Objects.requireNonNull(journalEntryId, "journalEntryId cannot be null");
         Objects.requireNonNull(tenantId, "tenantId cannot be null");
         Objects.requireNonNull(ledgerId, "ledgerId cannot be null");
+        Objects.requireNonNull(accountingDate, "accountingDate cannot be null");
+        requireText(idempotencyKey, "idempotencyKey", 256);
+        requireText(reversedBy, "reversedBy", 64);
+        requireText(reason, "reason", 400);
+        validateOptional(correlationId, "correlationId");
+        validateOptional(causationId, "causationId");
+    }
+
+    private static void requireText(String value, String field, int maximum) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(field + " cannot be blank");
+        }
+        if (value.length() > maximum) {
+            throw new IllegalArgumentException(field + " must not exceed " + maximum + " characters");
+        }
+    }
+
+    private static void validateOptional(String value, String field) {
+        if (value != null && (value.isBlank() || value.length() > 128)) {
+            throw new IllegalArgumentException(field + " must be null or contain 1..128 characters");
+        }
         if (reversedBy == null || reversedBy.isBlank())
             throw new IllegalArgumentException("reversedBy is required");
         if (reason == null || reason.isBlank())

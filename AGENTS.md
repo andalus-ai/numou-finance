@@ -15,7 +15,7 @@ These rules complement the [Numou Core contributor guidelines](https://github.co
 - Payment owns payment execution and provider lifecycle; it does not own accounting or wallet balances.
 - Wallet owns account balance policy, holds and immutable movements; it is not a payment-method abstraction.
 - Billing owns invoices and billing obligations; revenue recognition remains a distinct accounting policy/process.
-- Budget owns plans, commitments, controls and availability; it does not execute procurement or spend.
+- Budget is owned by the separate `andalus-ai/numou-budget` repository. Finance may consume versioned budget references, authorization outcomes and commitment references through public contracts; Finance must not implement or persist budget plans, allocations, commitments, controls, forecasts, balances or availability decisions. It does not execute procurement or spend.
 - Treasury owns liquidity, cash positioning and treasury operations.
 - Tax owns tax calculation/filing contracts; tax rules must be effective-dated and jurisdiction-aware.
 - Syirkah finance owns financial agreement terms, allocation, profit distribution, loss/liability settlement and accounting integration. Preserve contract revisions and settlement replay safety.
@@ -23,7 +23,7 @@ These rules complement the [Numou Core contributor guidelines](https://github.co
 
 ### M1 boundary decisions — mandatory
 
-Follow [FINANCE-BOUNDARY-DECISIONS.md](docs/architecture/FINANCE-BOUNDARY-DECISIONS.md) when changing Accounting, Islamic Finance, Treasury, Tax, Money or Document integration.
+Follow [FINANCE-BOUNDARY-DECISIONS.md](docs/architecture/FINANCE-BOUNDARY-DECISIONS.md) when changing Accounting, Islamic Finance, Treasury, Tax, Money or Document integration. Follow the Budget ownership rule above when integrating budget authorization or commitments.
 
 - Numou Core/Foundation is the sole owner of neutral Money primitives. Never introduce a competing Finance Money value object.
 - Accounting owns the ledger and posting lifecycle. Other capabilities request postings through explicit Accounting application contracts; they do not write ledger tables or implement parallel ledgers.
@@ -111,15 +111,39 @@ Explain ownership, behavior, data/event/API compatibility, security and tenant i
 - Do not migrate AR ID-only repository contracts until the complete trusted resolver exists; otherwise callers will fabricate scope or introduce unsafe fallbacks.
 
 
-### Atomic immutable journal reversal — M1.2e-b
+### Atomic immutable journal reversal — M1.2e
 
-- Full reversal must use `JournalPostingUnitOfWork.reverse(...)`; never mutate/save the original posted journal or update accounts through repositories one by one.
-- The original journal remains `POSTED`. A new `POSTED` reversal journal links to the original through `reversal_of_entry_id`.
-- Require explicit tenant, ledger, accounting date and stable idempotency key. The compatibility constructor is deprecated and must not be used by new integrations.
-- Reuse `journal_posting_idempotency` with source type `journal-reversal`; fingerprint the original journal, accounting date, actor and reversal semantics.
-- Enforce at most one posted reversal per tenant + ledger + original journal with a database uniqueness constraint. Historical duplicates must fail migration and be reconciled; never silently choose one.
-- Reversal transaction lock order is original journal, idempotency identity, fiscal period, then account rows in deterministic account-ID order. Ordinary posting continues to lock fiscal period before accounts.
-- The reversal's accounting date must resolve to an existing OPEN fiscal period; never silently reuse the original date or post into a closed period.
-- Persist reversal journal, balance effects, idempotency result and exactly one versioned reversal outbox event in the same PostgreSQL transaction. Projection delivery is asynchronous and outbox-driven.
-- Same key + same semantics returns the existing reversal ID without repeating effects; same key + different semantics fails. Different keys for an already reversed original fail through the one-reversal invariant.
-- PostgreSQL concurrency, cross-tenant/ledger isolation, replay, conflicting payload and rollback tests are required before production-hardening is complete.
+- Full reversal must delegate to `JournalPostingUnitOfWork.reverse(...)`; do not update balances, original journals, reversal journals or outbox rows through separate repository calls.
+- A posted original journal remains `POSTED` and unchanged. Persist a new `POSTED` reversal journal linked to the original through `reversal_of_entry_id`.
+- Require tenant, ledger, explicit accounting date and a stable idempotency key. Include correlation and causation IDs as trace metadata, not as substitutes for idempotency.
+- Reuse `journal_posting_idempotency` with source type `journal-reversal`; exact retries return the canonical reversal ID, while a reused key with a different request fingerprint fails.
+- Enforce one full reversal per original with a tenant/ledger-scoped database uniqueness constraint and self-reference foreign key. Historical duplicate or dangling links must fail the migration and be reconciled explicitly.
+- The adapter transaction must reserve idempotency, lock/revalidate the original, lock an existing OPEN correction fiscal period, lock accounts in deterministic order, then persist balances, reversal journal and one versioned outbox event atomically.
+- The reversal accounting date must be explicit and must never silently inherit the original posting date or bypass a missing/closed fiscal period.
+- Do not mutate or save the original posted journal. Projection delivery remains asynchronous and outbox-driven.
+- Test same-key replay, conflicting payload, different-key duplicate reversal, concurrency, cross-tenant/ledger isolation, missing/closed period, and rollback of every write boundary.
+
+
+### Reversal approval domain lifecycle — M1.2e-e
+
+- Use the Finance-owned `ReversalApproval` aggregate for accounting full-reversal maker-checker evidence; do not add a second generic workflow engine.
+- Bind each request immutably to tenant, ledger, original journal ID + stable fingerprint, accounting date, reason, requester principal ID, policy version, request time and expiry.
+- Principal IDs are opaque verified identifiers supplied by the adapter from Security context. Never derive them from caller-controlled `reversedBy`, `approvedBy`, usernames or display names.
+- Enforce requester != approver in the aggregate; authorization eligibility remains a Security/policy adapter responsibility.
+- The lifecycle is REQUESTED -> APPROVED -> CONSUMED, with terminal REJECTED, CANCELLED and EXPIRED states. A rejected/cancelled/expired/consumed approval cannot be reopened or reused.
+- Approval consumption must validate the current original-journal fingerprint and record the canonical reversal ID exactly once.
+- Preserve approval decision time separately from expiry time. Reconstitution must reject inconsistent persisted state.
+- Do not enable the reversal REST endpoint until Security authorization, scoped approval persistence, single-transaction consumption, audit/outbox and concurrency/rollback tests are complete.
+- Do not treat this domain-only milestone as production reversal authorization or claim transaction-level enforcement.
+
+
+### Durable reversal approval persistence — M1.2e-f
+
+- Persist Finance's `ReversalApproval` aggregate in tenant/ledger scope. Every read, update, unique key and journal foreign key must include both dimensions.
+- Use a scoped idempotency key plus a canonical request fingerprint. Exact retries return the original approval ID; key reuse with a different fingerprint fails.
+- Persist a monotonically increasing optimistic-lock version and append one immutable audit event per transition in the same database transaction.
+- Approval event history is append-only. Never update or delete historical transition evidence through application repositories.
+- Updates must compare the expected version and verify immutable request fields against the persisted row before changing lifecycle state.
+- Actor IDs passed to persistence must be opaque principal IDs from verified Security context; persistence does not itself authenticate or authorize.
+- Do not consume an approval through the generic repository update path. Consumption must be part of the same `JournalPostingUnitOfWork.reverse` transaction as journal, balance, idempotency and outbox writes.
+- Keep public reversal/approval routes disabled until Security authorization and atomic consumption are implemented and tested.

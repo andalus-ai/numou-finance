@@ -34,8 +34,10 @@ public final class JournalEntryReversalService {
         Objects.requireNonNull(command, "command");
         return journalEntryRepository.findById(command.tenantId(), command.ledgerId(), command.journalEntryId())
                 .chain(optional -> {
-                    if (optional.isEmpty()) return Uni.createFrom().failure(new IllegalArgumentException(
-                            "Journal entry not found in tenant/ledger scope"));
+                    if (optional.isEmpty()) {
+                        return Uni.createFrom().failure(new IllegalArgumentException(
+                                "Journal entry not found in tenant/ledger scope"));
+                    }
                     JournalEntry original = optional.get();
                     if (original.getStatus() != JournalEntry.EntryStatus.POSTED)
                         return Uni.createFrom().failure(new IllegalStateException(

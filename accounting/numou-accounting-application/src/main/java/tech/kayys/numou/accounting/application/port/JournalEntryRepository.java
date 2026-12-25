@@ -1,34 +1,47 @@
 package tech.kayys.numou.accounting.application.port;
 
+import io.smallrye.mutiny.Uni;
 import tech.kayys.numou.accounting.domain.identifier.JournalEntryId;
 import tech.kayys.numou.accounting.domain.ledger.LedgerId;
 import tech.kayys.numou.accounting.domain.model.JournalEntry;
 import tech.kayys.numou.accounting.domain.multitenancy.TenantRef;
-import io.smallrye.mutiny.Uni;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
- * Persistence boundary for journal entries. Scoped methods are the required
- * application contract; adapter implementations should push scope into SQL.
+ * Persistence boundary for journal entries.
+ *
+ * <p>Every application read must carry both tenant and ledger scope. Adapters
+ * must apply that scope in the persistence query itself, before any journal
+ * header or line is materialized. Implementations cannot inherit an
+ * application-memory filtering fallback.</p>
  */
 public interface JournalEntryRepository {
-    Uni<Optional<JournalEntry>> findById(JournalEntryId id);
-    Uni<List<JournalEntry>> findAll();
+
+    /**
+     * Legacy unscoped lookup retained only for source compatibility.
+     * New application code must use the tenant/ledger-scoped overload.
+     */
+    @Deprecated(forRemoval = true)
+    default Uni<Optional<JournalEntry>> findById(JournalEntryId id) {
+        return Uni.createFrom().failure(new UnsupportedOperationException(
+                "Unscoped journal lookup is disabled; provide tenant and ledger scope"));
+    }
+
+    /**
+     * Legacy unscoped listing retained only for source compatibility.
+     * New application code must use the tenant/ledger-scoped overload.
+     */
+    @Deprecated(forRemoval = true)
+    default Uni<List<JournalEntry>> findAll() {
+        return Uni.createFrom().failure(new UnsupportedOperationException(
+                "Unscoped journal listing is disabled; provide tenant and ledger scope"));
+    }
+
+    Uni<Optional<JournalEntry>> findById(TenantRef tenantId, LedgerId ledgerId, JournalEntryId id);
+
+    Uni<List<JournalEntry>> findAll(TenantRef tenantId, LedgerId ledgerId);
+
     Uni<Void> save(JournalEntry entry);
-
-    default Uni<Optional<JournalEntry>> findById(TenantRef tenantId, LedgerId ledgerId, JournalEntryId id) {
-        return findAll().map(entries -> entries.stream()
-                .filter(entry -> entry.tenantId().equals(tenantId) && entry.ledgerId().equals(ledgerId))
-                .filter(entry -> entry.id().equals(id))
-                .findFirst());
-    }
-
-    default Uni<List<JournalEntry>> findAll(TenantRef tenantId, LedgerId ledgerId) {
-        return findAll().map(entries -> entries.stream()
-                .filter(entry -> entry.tenantId().equals(tenantId) && entry.ledgerId().equals(ledgerId))
-                .collect(Collectors.toList()));
-    }
 }

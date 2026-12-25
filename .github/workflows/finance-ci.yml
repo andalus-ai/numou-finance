@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: finance-ci-${{ github.workflow }}-${{ github.ref }}
@@ -44,6 +45,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
 
       - name: Install shared Maven parent
         run: bash scripts/maven-with-central-retry.sh -B -ntp -N -f numou-core/core/parent/pom.xml install
@@ -91,3 +95,15 @@ jobs:
 
       - name: Verify Finance reactor
         run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests=false verify
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Publish the exact reactor that just passed verification. PRs and manual
+      # runs never publish; only commits accepted onto main update SNAPSHOTs.
+      - name: Publish verified Finance snapshots
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: bash scripts/maven-with-central-retry.sh -B -ntp -DskipTests deploy
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
