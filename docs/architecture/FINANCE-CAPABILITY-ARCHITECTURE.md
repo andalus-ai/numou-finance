@@ -51,7 +51,7 @@ Budget is owned by the separate `andalus-ai/numou-budget` repository. Finance is
 
 ## 5. Dependency direction
 
-```text
+```
 Numou Core/Foundation (shared Money, tenant context, platform contracts)
                     |
                     v
@@ -63,7 +63,6 @@ Finance domain -> Finance application ports/use cases
 ```
 
 Domain code must not depend on runtime or infrastructure frameworks. Consumer applications select adapters and composition modules according to deployment topology.
-
 
 ## 5.1 Enforced dependency boundaries
 
@@ -135,6 +134,7 @@ The baseline statements below are checked against the current `main` branch as p
 - The Finance BOM must still be checked against the actual reactor artifacts and published consumer artifacts. A passing local reactor audit does not prove publication or independent resolution.
 - Budget ownership belongs to `andalus-ai/numou-budget`, not Finance. Do not restore Budget artifacts to the Finance BOM or add Budget implementation modules to this reactor. Finance integration must consume the separate capability's published contracts.
 - The Accounting Application POM references `numou-document`; the artifact's availability and version compatibility must be proven by the clean Finance build and consumer CI.
+- The Accounting Domain POM no longer declares a production dependency on `numou-accounting-islamic`. Islamic Finance remains available to the Accounting Application composition layer, which is the appropriate place to coordinate specialist policy with ledger-facing use cases. CI compilation and tests must confirm no hidden source dependency remains.
 - The current `tax/numou-tax` POM declares Quarkus 3.24.2 while the root Finance POM declares Quarkus 4.0.2. This is a concrete platform-alignment gap.
 - `accounting/numou-accounting-treasury` and `common/treasury/numou-treasury-*` coexist. Their public types and consumers require an ownership/migration inventory before consolidation.
 - `accounting/accounting-capabilities/numou-accounting-tax` and the standalone `tax/numou-tax*` capability coexist. Their calculation versus accounting-posting boundary must be enforced.
