@@ -191,7 +191,7 @@ public final class PostgresReversalApprovalRepository implements ReversalApprova
                     statement.setString(3, approval.decisionReason());
                     setInstant(statement, 4, approval.decidedAt());
                     setInstant(statement, 5, approval.expiredAt());
-                    if (approval.consumedByReversalId() == null) statement.setNull(6, java.sql.Types.OTHER);
+                    if (approval.consumedByReversalId() == null) statement.setNull(6, java.sql.Types.VARCHAR);
                     else statement.setString(6, approval.consumedByReversalId().value().toString());
                     setInstant(statement, 7, approval.consumedAt());
                     statement.setString(8, approval.tenantId().value());
