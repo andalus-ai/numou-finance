@@ -152,7 +152,10 @@ public final class PostgresReversalApprovalRepository implements ReversalApprova
             connection.setAutoCommit(false);
             try {
                 String select = """
-                    SELECT version, state FROM accounting.reversal_approval
+                    SELECT version, state, original_journal_id, original_journal_fingerprint,
+                           accounting_date, reason, requester_principal_id, policy_version,
+                           requested_at, expires_at
+                      FROM accounting.reversal_approval
                      WHERE tenant_id = ? AND ledger_id = ? AND id = ?
                      FOR UPDATE
                     """;
@@ -166,6 +169,7 @@ public final class PostgresReversalApprovalRepository implements ReversalApprova
                         if (!rows.next()) throw new IllegalArgumentException("Reversal approval not found in tenant/ledger scope");
                         currentVersion = rows.getLong("version");
                         currentState = rows.getString("state");
+                        requirePersistedMatch(rows, approval);
                     }
                 }
                 if (currentVersion != expectedVersion) {
@@ -209,6 +213,18 @@ public final class PostgresReversalApprovalRepository implements ReversalApprova
         } catch (SQLException exception) {
             throw new IllegalStateException("Unable to update reversal approval", exception);
         }
+    }
+
+    private static void requirePersistedMatch(ResultSet rows, ReversalApproval approval) throws SQLException {
+        boolean matches = approval.originalJournalId().value().toString().equals(rows.getString("original_journal_id"))
+                && approval.originalJournalFingerprint().equals(rows.getString("original_journal_fingerprint").trim())
+                && approval.accountingDate().equals(rows.getObject("accounting_date", LocalDate.class))
+                && approval.reason().equals(rows.getString("reason"))
+                && approval.requesterPrincipalId().equals(rows.getString("requester_principal_id"))
+                && approval.policyVersion().equals(rows.getString("policy_version"))
+                && approval.requestedAt().equals(rows.getTimestamp("requested_at").toInstant())
+                && approval.expiresAt().equals(rows.getTimestamp("expires_at").toInstant());
+        if (!matches) throw new IllegalArgumentException("Reversal approval immutable request fields do not match persisted record");
     }
 
     private static Instant eventTime(ReversalApproval approval) {
