@@ -24,6 +24,14 @@
         <quarkus.platform.version>4.0.2</quarkus.platform.version>
     </properties>
 
+    <distributionManagement>
+        <repository>
+            <id>github</id>
+            <name>Numou Finance GitHub Packages</name>
+            <url>https://maven.pkg.github.com/andalus-ai/numou-finance</url>
+        </repository>
+    </distributionManagement>
+
     <modules>
         <module>accounting</module>
         <module>billing</module>

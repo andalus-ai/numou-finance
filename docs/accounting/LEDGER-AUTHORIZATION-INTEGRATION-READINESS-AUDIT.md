@@ -1,134 +1,146 @@
-# Ledger authorization integration readiness audit
+# Ledger and reversal authorization integration readiness audit
 
 ## Decision
 
-Do not wire `accounting-ledger` to the Security resource registry or expose the journal read endpoints as ledger-authorized until the Security SPI and enforcement prerequisites are merged, published, and consumed by the Finance adapter.
+Consume Numou Security's public SPI from the Finance adapter only, after the Security artifacts are published and version-aligned. Do not copy Security classes, depend on Security adapter internals, or reconstruct a principal from actor strings.
 
-Finance owns ledger identity, lifecycle, tenant/ledger resolution, and query scoping. Security owns principal authorization decisions. The Finance adapter is the integration point. A caller-supplied ledger ID is a selector, not evidence of permission.
+Finance owns ledger identity, lifecycle, tenant/ledger resolution, accounting policy and journal data. Security owns verified identity and authorization decisions. Finance's PostgreSQL unit of work remains the owner of atomic financial persistence.
 
-## Current Finance source findings
+A caller-supplied ledger ID is a selector, not evidence of permission. A caller-supplied actor string is audit text at most, never an authenticated identity.
 
-### 1. Journal REST reads bypass the scoped repository contract
+## Current Security source audit (main)
 
-`JournalEntryResource.listEntries()` calls `journalEntryRepository.findAll()`; `getEntry()` calls `findById(id)`. Both are unscoped.
+The earlier readiness note described several Security SPIs as proposals. That is now stale: the current `andalus-ai/numou-security` main source contains the following contracts.
 
-The PostgreSQL adapter deliberately rejects these unscoped methods, so the current production REST read path fails closed operationally, but is unusable. Do not re-enable unscoped SQL to make it work.
+### Verified principal context — available in source
 
-The repository interface already exposes tenant/ledger overloads, but its default implementations call the unscoped methods and filter in memory. This is not an acceptable production isolation guarantee: it can load data outside the caller's authorized scope before filtering, and it makes safety depend on adapter overrides.
+- `CurrentPrincipalContextPort.current()` returns an optional `VerifiedPrincipalContext`.
+- `CurrentPrincipalContextPort.require()` fails closed when no verified context exists.
+- `VerifiedPrincipalContext` contains typed Security `Principal` and Foundation `TenantId`.
+- `CurrentPrincipalContextAdapter` projects the already-authenticated request-scoped `CurrentSecurity`; it does not parse headers or tokens.
 
-Required change:
-- Make tenant/ledger-scoped reads the required application contract.
-- Keep legacy unscoped methods deprecated only during migration, then remove after caller inventory.
-- Do not provide a default implementation that obtains an unscoped collection and filters it.
-- Require every production adapter to push tenant and ledger predicates into its query.
-- Apply identical scope rules to reports, exports, search, count, pagination, and any alternate read model.
+Finance must call this port from the adapter/runtime boundary. No Finance application/domain dependency on Security is required.
 
-### 2. Existing request context is insufficient for resource authorization
+### Authorization — available in source
 
-`RequestContextApProvider` bridges Foundation `RequestContextHolder` into the AP request context. It verifies tenant and actor strings, but it does not provide a typed Security `Principal` or an authorization decision for a ledger.
+- `AuthorizationServicePort.authorize(AccessRequest)` returns `Uni<AccessDecision>`.
+- `AccessRequest` carries typed principal, verified tenant, `ActionType`, resource type, resource ID and optional context.
+- `AccessDecision.isAllowed()` is the allow check.
+- `ResourceAuthorizationPort.evaluate(AccessRequest)` is the resource/instance-level policy evaluator.
+- `ResourceTypeDefinitionProvider` and `ResourceTypeRegistryPort` provide capability-owned resource declarations.
 
-Do not reconstruct a Security principal from the actor string, username, JWT claims, request headers, or query parameters.
+The current `DefaultAuthorizationService` is stricter than the older audit described:
+- a concrete resource ID always requires the resource evaluator;
+- missing resource evaluator returns DENY;
+- collection requests use the registered scope requirement when present;
+- when no resource evaluator is available, the service returns DENY rather than falling back to RBAC-only allow.
 
-The Security S1 proposal adds a typed `CurrentPrincipalContextPort` exposing a verified principal and verified tenant. Finance should consume that public SPI only from its adapter/runtime composition. It must not depend on Security adapter internals or duplicate token parsing.
+This means Finance should authorize a concrete ledger resource ID and must not use an unscoped collection request to enumerate all ledgers.
 
-### 3. Finance has no direct Security SPI dependency today
+### Remaining publication and composition gaps
 
-The current `numou-accounting-adapter` POM depends on Accounting modules and Foundation adapter, but does not declare `numou-security-spi`. The Finance root aggregator also does not establish a Security dependency.
+Source availability is not the same as a consumable platform contract:
+- Security SPI artifacts currently declare `0.1.0-SNAPSHOT`.
+- Finance's root/BOM and `numou-accounting-adapter` do not currently declare `numou-security-spi`.
+- The Finance adapter cannot safely add an unresolved sibling snapshot dependency until Security publishes the SPI artifact and the platform version/BOM is aligned.
+- Runtime composition must include the Security adapter that supplies `CurrentPrincipalContextPort`, plus configured policy and resource evaluators. Missing beans/decisions must fail closed.
+- Security's `AccessRequest` currently has a generic `ActionType.PERFORM`; action-specific semantics for reversal request, approval, override and consume must be explicit in the resource type/context and policy contract. Do not silently treat one generic `perform` grant as permission for every reversal operation.
 
-Do not add a speculative dependency on an unpublished snapshot or copy Security classes into Finance. First merge and publish the Security SPI artifact, align its version with the Numou platform/BOM, then add the dependency only to the Finance adapter (not Accounting domain/application).
+## Finance source findings
 
-## Security prerequisite audit
+### 1. Journal REST reads are not yet usable as authorized reads
 
-The current Security S3 proposal provides:
-- `ResourceTypeDefinition(resourceType, ownerCapability, instanceScopeRequired)`;
-- `ResourceTypeDefinitionProvider` for trusted capability wiring;
-- `ResourceTypeRegistryPort` for read-only lookup;
-- registry aggregation and duplicate declaration rejection.
+`JournalEntryResource.listEntries()` calls unscoped `findAll()`; `getEntry()` calls unscoped `findById(id)`. The PostgreSQL adapter rejects unscoped methods, so these routes fail closed operationally but are not complete.
 
-However, the current S3 `DefaultAuthorizationService` constructor permits `resourceTypeRegistry` to be null. For collection requests, a null registry makes `registeredCollectionRequiresScope` false; therefore an RBAC-allowed request can retain legacy collection behavior even though the deployment has failed to load the registry.
+The repository interface's default scoped overloads currently call unscoped methods and filter in memory. That is not a production isolation guarantee. Replace these defaults with required scoped adapter implementations before enabling the endpoints.
 
-This conflicts with the security requirement that Finance must not accidentally run without the ledger registration. Before Finance runtime integration:
-- make registry availability mandatory for deployments that enable registered resource-type enforcement, or introduce an explicit deployment mode that fails startup when protected resource types are expected but the registry is absent;
-- ensure the Finance runtime's registration provider is discoverable and included in the same CDI application wiring as Security's registry;
-- test startup failure when the Finance provider is missing or ambiguous;
-- ensure a registered `accounting-ledger` collection request cannot fall back to RBAC if either registry or resource evaluator is unavailable.
+Required:
+- tenant and ledger predicates must be applied in SQL before rows are read;
+- resolve the selected ledger under the verified tenant before authorization;
+- authorize the concrete ledger resource ID;
+- execute the journal query with the exact same tenant and ledger scope;
+- list/detail/report/export/count/pagination paths must follow the same boundary.
 
-The unregistered-type compatibility behavior must be an explicit migration policy, not an accidental consequence of a missing registry bean.
+### 2. Reversal endpoint remains intentionally disabled
 
-## Target Finance integration
+The legacy `POST /{id}/reverse` request contains caller-supplied `reversedBy` and `reason` only. It cannot provide trusted principal context, tenant, ledger, explicit accounting date, idempotency key or approval evidence.
 
-### Resource registration
+Keep the endpoint unavailable until:
+- verified principal context is required;
+- the original journal is loaded by verified tenant and ledger scope;
+- a Security decision authorizes the exact reversal operation;
+- Finance approval policy validates maker-checker evidence;
+- the approval is consumed in the same PostgreSQL transaction as the reversal, balances and outbox.
 
-Implement in `numou-accounting-adapter` (or a dedicated Finance runtime integration module if the deployment composition proves that cleaner):
-- Finance-owned `ResourceTypeDefinitionProvider`;
-- one declaration: resource type `accounting-ledger`, owner `finance`, `instanceScopeRequired=true`;
-- no registration in Accounting domain/application and no Finance catalog hard-coded in Security.
+Do not infer authorization from `reversedBy`, journal ownership, tenant membership, or possession of an ID.
 
-The provider must be loaded by trusted CDI/runtime wiring. It must not be configurable through tenant settings, user input, HTTP endpoints, or database rows.
+## Target Finance adapter integration
 
-### Principal and authorization flow
+### Dependency and composition
 
-For each journal read:
-1. Obtain typed verified principal + verified tenant from Security's current-principal SPI.
-2. Require the selected ledger identifier explicitly; never default to a primary ledger.
-3. Resolve that ledger using a tenant-qualified Finance repository/service. A ledger from another tenant must be indistinguishable from a missing ledger.
-4. Build the Security authorization request using the verified principal, verified tenant, action, resource type `accounting-ledger`, and resolved ledger identity.
-5. Require an allow decision from Security's resource policy. Type-level RBAC alone is insufficient.
-6. Pass the verified tenant and authorized ledger scope into the journal repository query.
-7. Return only data from that exact scope. Do not authorize a ledger and then execute an unscoped query.
+1. Publish `numou-security-spi` and its transitive public contracts from Security with a platform-aligned version.
+2. Add the dependency only to `numou-accounting-adapter`; do not add it to Accounting domain/application.
+3. Ensure the deployed composition includes Security's adapter implementation of `CurrentPrincipalContextPort` and the configured authorization/resource-policy providers.
+4. Fail startup or deny requests when required Security providers are absent. Never provide an allow-all test/default CDI producer in production.
 
-Collection list endpoints must define whether they mean one explicitly selected ledger or a policy-authorized set of ledgers. Do not treat a generic `accounting-ledger.read` RBAC grant as permission to enumerate every ledger in a tenant.
+### Ledger authorization request
 
-### Endpoint coverage
+For a selected ledger:
+1. Obtain `VerifiedPrincipalContext` from `CurrentPrincipalContextPort.require()`.
+2. Resolve the ledger using Finance's tenant-scoped ledger source; cross-tenant and missing ledgers must be indistinguishable externally.
+3. Construct `AccessRequest` from the verified principal and tenant, action `READ` (or the explicit mutation action), resource type `accounting-ledger`, and the resolved ledger ID as `resourceId`.
+4. Require `AuthorizationServicePort.authorize(request)` to return `AccessDecision.isAllowed() == true`.
+5. Query the journal repository with the exact verified tenant and authorized ledger ID.
 
-The same authorization and data-scope boundary must cover:
-- journal list and detail;
-- trial balance and general ledger reports;
-- financial statements and consolidation reads where applicable;
-- exports/downloads;
-- search, counts, pagination and background/report jobs.
+Do not authorize an unverified caller-provided ledger ID and then execute an unscoped query.
 
-Posting, approval, reversal and other mutations need action-specific authorization. This read integration must not be treated as sufficient authorization for write commands.
+### Reversal action vocabulary
+
+Before runtime wiring, agree the policy contract for distinct operations:
+- request reversal;
+- approve reversal;
+- reject reversal;
+- privileged override;
+- consume approved reversal.
+
+The current Security `ActionType` is intentionally generic (`CREATE/READ/UPDATE/DELETE/PERFORM`). Finance must not pretend `PERFORM` alone expresses the complete maker-checker policy. Use a documented, stable resource/context contract or evolve the Security SPI additively if policy evaluation cannot distinguish these operations safely.
+
+Security authorizes the principal and resource action. Finance still enforces:
+- requester != approver;
+- approval bound to the exact original journal, tenant, ledger, date and reason/fingerprint;
+- approval single-use, unexpired and not revoked;
+- overrides explicitly permitted and separately audited;
+- immutable original journal, open fiscal period, durable idempotency and one-full-reversal database constraint.
 
 ## Required test matrix
 
-### Security/runtime composition
-- Finance registration provider is discovered exactly once.
-- Missing provider or missing required registry fails the Finance protected runtime at startup.
-- Duplicate/conflicting resource type declarations fail startup.
-- `accounting-ledger` collection requests require the resource evaluator.
-- Missing resource evaluator denies; no RBAC fallback.
-- Principal/tenant values come only from verified Security context.
+### Security integration
+- no verified principal context denies before Finance repository access;
+- verified tenant cannot be overridden by request data;
+- missing authorization/resource evaluator denies;
+- a principal allowed on ledger A is denied on ledger B;
+- cross-tenant ledger ID is indistinguishable from nonexistent;
+- operation-specific reversal permissions cannot be collapsed into generic tenant membership.
 
-### Finance resource resolution and reads
-- Missing verified principal or tenant denies before repository access.
-- Missing ledger selector denies; no implicit primary ledger.
-- Cross-tenant ledger IDs return the same external result as nonexistent IDs.
-- A principal with tenant-level RBAC but no ledger instance grant cannot read that ledger.
-- Authorized ledger A cannot read ledger B.
-- List, detail, report, export, count and pagination all apply tenant + authorized ledger predicates in SQL.
-- The resource is resolved and authorized before data retrieval; no unscoped prefetch/filter.
-- Tests cover both PostgreSQL and in-memory adapters without weakening the production contract.
-
-## Delivery sequence
-
-1. Fix and merge Security S3 registry fail-closed composition semantics.
-2. Merge/publish Security S1 verified-principal SPI and S3 resource-type registry SPI (plus the S2 instance authorization prerequisite).
-3. Add Finance adapter dependency on the published Security SPI through the platform/BOM version alignment.
-4. Implement Finance registration provider and resource authorization adapter.
-5. Replace journal REST unscoped reads with explicit verified tenant/ledger selection and authorization.
-6. Extend the same boundary to reports/exports and mutations in separate action-specific slices.
-7. Run Finance reactor tests, PostgreSQL Testcontainers tests, Security integration tests and cross-capability contract tests.
+### Finance and transaction boundary
+- ledger resolution is tenant-scoped;
+- authorization happens before journal/report/export retrieval;
+- SQL reads always include tenant and ledger predicates;
+- maker cannot approve own reversal;
+- approval bound to another journal/date/tenant/ledger/fingerprint is rejected;
+- approval consumption and reversal journal/balances/outbox commit or roll back together;
+- concurrent approval consumption yields one reversal;
+- exact idempotent replay returns the same reversal ID without duplicate ledger effects or events;
+- original posted journal remains immutable.
 
 ## Non-goals
 
-- No Security implementation classes or database tables copied into Finance.
-- No dependency from Accounting domain/application to Security adapter/runtime.
-- No ledger authorization inferred from tenant membership, group membership, role name, actor string, or ledger ID possession.
+- No duplicate Security principal, RBAC, ABAC or token implementation in Finance.
+- No Finance dependency on Security adapter internals.
 - No direct Finance writes to Security persistence.
-- No use of physical `numou-access-control` for application ledger permissions.
-- No enabling unscoped journal repository methods to work around missing request context.
+- No use of physical access-control capabilities for accounting application permissions.
+- No re-enabling unscoped journal reads or the legacy reversal endpoint to work around missing authorization context.
 
 ## Verification status
 
-This is a source-backed integration audit and sequencing decision. No Java runtime changes or Maven tests are included in this milestone. The Security S1/S2/S3 work remains a prerequisite until merged and published.
+This is a source-backed readiness update. The Security SPI types and current authorization behavior were inspected in `andalus-ai/numou-security` main. Finance does not yet consume the Security SPI; no Java runtime integration or Maven tests are claimed by this document. The next runtime step is blocked on publishing/version-aligning the Security SPI and confirming operation-specific reversal policy semantics.

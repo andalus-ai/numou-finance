@@ -17,19 +17,20 @@ This document defines Finance ownership and the constraints for evolving the ext
 | Wallet | Wallet accounts, balance policy, holds, immutable movements, restrictions and reconciliation | Payment-provider orchestration or consumer eligibility |
 | Billing | Billing agreements, invoices, invoice lines, billing schedules and collection lifecycle | Revenue recognition policy or the source sale/service fact |
 | AR/AP | Receivable/payable obligations, allocation, aging, collection and settlement scheduling | Customer/supplier identity master or purchasing lifecycle |
-| Budget | Budget plans, versions, allocations, commitments, controls and availability checks | Purchase orders, spend execution, payment and ledger posting |
+| Budget integration | Consumption of versioned budget references, authorization outcomes and commitment references through public contracts | Budget plans, versions, allocations, commitments, controls, forecasts, balances and availability decisions; these are owned by `andalus-ai/numou-budget` |
 | Treasury | Cash position, liquidity forecast, cash pools, debt/investment and treasury operations | Bank/provider credentials outside secure adapters |
 | Tax | Tax calculation/obligation/return contracts and jurisdictional rules | General ledger ownership or legal identity master |
 | Subscription finance | Financial terms, billing coordination and subscription receivables | Generic subscription/product entitlement lifecycle where owned by another capability |
 | Syirkah finance | Versioned financial agreements, capital positions, profit/loss allocation, distribution obligations, liability settlement and accounting integration | Canonical person/organization identity and generic membership |
 | Common finance | Finance-specific currency/reporting/treasury contracts | A competing shared Foundation or Money primitive |
 
-Budget source ownership is Finance even when a dedicated repository name or staged directory exists elsewhere. Migration must follow the Core ownership matrix and must not create two authoritative implementations.
+Budget is owned by the separate `andalus-ai/numou-budget` repository. Finance is a consumer of budget contracts only: it may retain references and apply an authorization outcome to a Finance-owned command, but must not calculate availability, own allocations or commitments, maintain budget balances, or persist a competing budget plan. The Budget repository is the source of truth for budget capability implementation and migration status.
 
 ## 3. Integration contracts
 
 - Commerce, Supply Chain, Logistics, Workforce and other source capabilities own their business facts and publish stable references/events.
-- Finance validates the source reference and creates financial obligations or executes financial commands through public application contracts.
+- Finance validates source references and creates financial obligations or executes financial commands through public application contracts.
+- Budget authorization and commitment decisions are obtained from `andalus-ai/numou-budget` through versioned public contracts; Finance stores only the external reference and decision evidence needed for financial processing.
 - Finance does not query another capability's private tables or reuse its persistence entities.
 - In-process modular-monolith composition uses application ports. Distributed deployments use versioned APIs/events.
 - Integration messages carry tenant, source reference/revision, event/schema version, event ID, actor, correlation/causation and idempotency data where applicable.
@@ -108,7 +109,7 @@ from that repository without a source checkout.
 
 ## 6. Repository modules
 
-The current root reactor includes accounting, billing, common finance, payment, subscription, Syirkah, tax and wallet modules. The Finance BOM exists under `bom/` and must be included in the root reactor and validated against actual published artifacts before release. Budget is an owned capability but is not currently present in the repository tree; do not add placeholder modules or claim it has migrated until its source inventory and transfer are verified.
+The current root reactor includes accounting, billing, common finance, payment, subscription, Syirkah, tax and wallet modules. The Finance BOM exists under `bom/` and must be included in the root reactor and validated against actual published artifacts before release. Budget is not owned by Finance and must not be added to the Finance reactor or BOM. Its canonical repository is `andalus-ai/numou-budget`; Finance may integrate through published public contracts only. Verify the Budget repository's own source inventory, build and release evidence there.
 
 ## 7. Extraction and release acceptance
 
@@ -132,7 +133,7 @@ The baseline statements below are checked against the current `main` branch as p
 - A root `AGENTS.md` exists and defines Finance contributor and agent rules.
 - The root reactor includes `bom/`; the BOM is not merely an unregistered directory.
 - The Finance BOM must still be checked against the actual reactor artifacts and published consumer artifacts. A passing local reactor audit does not prove publication or independent resolution.
-- Budget remains an owned capability but its source extraction/publication must be verified against the current Core ownership matrix before Finance BOM coordinates are restored.
+- Budget ownership belongs to `andalus-ai/numou-budget`, not Finance. Do not restore Budget artifacts to the Finance BOM or add Budget implementation modules to this reactor. Finance integration must consume the separate capability's published contracts.
 - The Accounting Application POM references `numou-document`; the artifact's availability and version compatibility must be proven by the clean Finance build and consumer CI.
 - The current `tax/numou-tax` POM declares Quarkus 3.24.2 while the root Finance POM declares Quarkus 4.0.2. This is a concrete platform-alignment gap.
 - `accounting/numou-accounting-treasury` and `common/treasury/numou-treasury-*` coexist. Their public types and consumers require an ownership/migration inventory before consolidation.

@@ -9,7 +9,6 @@ import tech.kayys.numou.accounting.domain.ledger.LedgerId;
 import tech.kayys.numou.accounting.domain.model.JournalEntry;
 import tech.kayys.numou.accounting.domain.multitenancy.TenantRef;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,6 +19,9 @@ import java.util.stream.Collectors;
  * Ephemeral adapter for local development and tests only. The production
  * profile intentionally excludes this bean: journal persistence and the
  * accounting outbox must be durable before production posting is enabled.
+ *
+ * <p>Like the PostgreSQL adapter, this implementation rejects unscoped reads.
+ * Local/test profiles must not weaken the tenant/ledger boundary.</p>
  */
 @ApplicationScoped
 @UnlessBuildProfile("prod")
@@ -27,19 +29,9 @@ public class InMemoryJournalEntryRepository implements JournalEntryRepository {
     private final Map<JournalEntryId, JournalEntry> store = new ConcurrentHashMap<>();
 
     @Override
-    public Uni<Optional<JournalEntry>> findById(JournalEntryId id) {
-        return Uni.createFrom().item(Optional.ofNullable(store.get(id)));
-    }
-
-    @Override
     public Uni<Optional<JournalEntry>> findById(TenantRef tenantId, LedgerId ledgerId, JournalEntryId id) {
         return Uni.createFrom().item(Optional.ofNullable(store.get(id))
                 .filter(entry -> entry.tenantId().equals(tenantId) && entry.ledgerId().equals(ledgerId)));
-    }
-
-    @Override
-    public Uni<List<JournalEntry>> findAll() {
-        return Uni.createFrom().item(new ArrayList<>(store.values()));
     }
 
     @Override

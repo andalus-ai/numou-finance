@@ -16,7 +16,8 @@
     <name>Finance - Payment Engine</name>
 
     <properties>
-        <quarkus.version>3.15.1</quarkus.version>
+        <!-- Inherit the Finance platform version; do not fork a Quarkus BOM here. -->
+        <quarkus.version>${quarkus.platform.version}</quarkus.version>
     </properties>
 
     <dependencyManagement>

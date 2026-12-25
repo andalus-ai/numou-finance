@@ -24,6 +24,7 @@ import tech.kayys.numou.foundation.domain.valueobject.Money;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -237,7 +238,7 @@ class PostgresJournalPostingUnitOfWorkTest {
     }
 
     @Test
-    void reversalWithoutFiscalPeriodIsRejectedAndReservationRollsBack() {
+    void reversalWithoutFiscalPeriodIsRejectedAndReservationRollsBack() throws Exception {
         TenantRef tenant = TenantRef.of("tenant-reversal-no-period");
         LedgerId ledger = LedgerId.of("primary");
         Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
@@ -278,13 +279,13 @@ class PostgresJournalPostingUnitOfWorkTest {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
         try {
-            Future<JournalEntryId> one = executor.submit(() -> {
+            Future<JournalEntryId> one = executor.submit((java.util.concurrent.Callable<JournalEntryId>) () -> {
                 start.await();
                 return unitOfWork.reverse(original, first,
                         List.of(reversalEvent(tenant, ledger, original.id(), first.id())),
                         "reverse-concurrent-a", "c".repeat(64)).await().indefinitely();
             });
-            Future<JournalEntryId> two = executor.submit(() -> {
+            Future<JournalEntryId> two = executor.submit((java.util.concurrent.Callable<JournalEntryId>) () -> {
                 start.await();
                 return unitOfWork.reverse(original, second,
                         List.of(reversalEvent(tenant, ledger, original.id(), second.id())),
