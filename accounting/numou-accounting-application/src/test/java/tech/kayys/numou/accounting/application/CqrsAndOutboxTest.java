@@ -82,8 +82,14 @@ class CqrsAndOutboxTest {
         };
 
         journalRepo = new JournalEntryRepository() {
-            @Override public Uni<Optional<JournalEntry>> findById(JournalEntryId id) { return Uni.createFrom().item(Optional.ofNullable(journals.get(id))); }
-            @Override public Uni<List<JournalEntry>> findAll() { return Uni.createFrom().item(new ArrayList<>(journals.values())); }
+            @Override public Uni<Optional<JournalEntry>> findById(TenantRef tenantId, LedgerId ledgerId, JournalEntryId id) {
+                return Uni.createFrom().item(Optional.ofNullable(journals.get(id))
+                        .filter(entry -> entry.tenantId().equals(tenantId) && entry.ledgerId().equals(ledgerId)));
+            }
+            @Override public Uni<List<JournalEntry>> findAll(TenantRef tenantId, LedgerId ledgerId) {
+                return Uni.createFrom().item(journals.values().stream()
+                        .filter(entry -> entry.tenantId().equals(tenantId) && entry.ledgerId().equals(ledgerId)).toList());
+            }
             @Override public Uni<Void> save(JournalEntry je) { journals.put(je.id(), je); return Uni.createFrom().voidItem(); }
         };
 
