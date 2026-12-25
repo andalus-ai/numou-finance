@@ -14,6 +14,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class InMemoryJournalEntryRepositoryScopeTest {
 
     @Test
+    void unscopedCompatibilityReadsFailClosedEvenInMemory() {
+        InMemoryJournalEntryRepository repository = new InMemoryJournalEntryRepository();
+        JournalEntry entry = entry(TenantRef.of("tenant-a"), LedgerId.primary(), "JE-A");
+        repository.save(entry).await().indefinitely();
+
+        assertThrows(RuntimeException.class,
+                () -> repository.findById(entry.id()).await().indefinitely());
+        assertThrows(RuntimeException.class,
+                () -> repository.findAll().await().indefinitely());
+    }
+
+    @Test
     void journalReadsAreIsolatedByTenantAndLedger() {
         InMemoryJournalEntryRepository repository = new InMemoryJournalEntryRepository();
         TenantRef tenantA = TenantRef.of("tenant-a");
