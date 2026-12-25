@@ -94,7 +94,7 @@ public final class PostgresReversalApprovalRepository implements ReversalApprova
         statement.setObject(1, approval.id().value());
         statement.setString(2, approval.tenantId().value());
         statement.setString(3, approval.ledgerId().value());
-        statement.setObject(4, approval.originalJournalId().value());
+        statement.setString(4, approval.originalJournalId().value().toString());
         statement.setString(5, approval.originalJournalFingerprint());
         statement.setObject(6, approval.accountingDate());
         statement.setString(7, approval.reason());
@@ -188,7 +188,7 @@ public final class PostgresReversalApprovalRepository implements ReversalApprova
                     setInstant(statement, 4, approval.decidedAt());
                     setInstant(statement, 5, approval.expiredAt());
                     if (approval.consumedByReversalId() == null) statement.setNull(6, java.sql.Types.OTHER);
-                    else statement.setObject(6, approval.consumedByReversalId().value());
+                    else statement.setString(6, approval.consumedByReversalId().value().toString());
                     setInstant(statement, 7, approval.consumedAt());
                     statement.setString(8, approval.tenantId().value());
                     statement.setString(9, approval.ledgerId().value());
@@ -274,7 +274,7 @@ public final class PostgresReversalApprovalRepository implements ReversalApprova
 
     private static ReversalApprovalRecord map(ResultSet rows) throws SQLException {
         ReversalApproval approval = ReversalApproval.reconstitute(
-                ReversalApprovalId.of(rows.getObject("id", UUID.class)),
+                ReversalApprovalId.of(UUID.fromString(rows.getString("id"))),
                 TenantRef.of(rows.getString("tenant_id")),
                 LedgerId.of(rows.getString("ledger_id")),
                 JournalEntryId.of(rows.getString("original_journal_id")),
