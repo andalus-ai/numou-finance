@@ -15,7 +15,7 @@ These rules complement the [Numou Core contributor guidelines](https://github.co
 - Payment owns payment execution and provider lifecycle; it does not own accounting or wallet balances.
 - Wallet owns account balance policy, holds and immutable movements; it is not a payment-method abstraction.
 - Billing owns invoices and billing obligations; revenue recognition remains a distinct accounting policy/process.
-- Budget owns plans, commitments, controls and availability; it does not execute procurement or spend.
+- Budget is owned by the separate `andalus-ai/numou-budget` repository. Finance may consume versioned budget references, authorization outcomes and commitment references through public contracts; Finance must not implement or persist budget plans, allocations, commitments, controls, forecasts, balances or availability decisions. It does not execute procurement or spend.
 - Treasury owns liquidity, cash positioning and treasury operations.
 - Tax owns tax calculation/filing contracts; tax rules must be effective-dated and jurisdiction-aware.
 - Syirkah finance owns financial agreement terms, allocation, profit distribution, loss/liability settlement and accounting integration. Preserve contract revisions and settlement replay safety.
@@ -23,7 +23,7 @@ These rules complement the [Numou Core contributor guidelines](https://github.co
 
 ### M1 boundary decisions — mandatory
 
-Follow [FINANCE-BOUNDARY-DECISIONS.md](docs/architecture/FINANCE-BOUNDARY-DECISIONS.md) when changing Accounting, Islamic Finance, Treasury, Tax, Money or Document integration.
+Follow [FINANCE-BOUNDARY-DECISIONS.md](docs/architecture/FINANCE-BOUNDARY-DECISIONS.md) when changing Accounting, Islamic Finance, Treasury, Tax, Money or Document integration. Follow the Budget ownership rule above when integrating budget authorization or commitments.
 
 - Numou Core/Foundation is the sole owner of neutral Money primitives. Never introduce a competing Finance Money value object.
 - Accounting owns the ledger and posting lifecycle. Other capabilities request postings through explicit Accounting application contracts; they do not write ledger tables or implement parallel ledgers.
