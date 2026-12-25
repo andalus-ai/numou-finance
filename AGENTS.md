@@ -135,3 +135,15 @@ Explain ownership, behavior, data/event/API compatibility, security and tenant i
 - Preserve approval decision time separately from expiry time. Reconstitution must reject inconsistent persisted state.
 - Do not enable the reversal REST endpoint until Security authorization, scoped approval persistence, single-transaction consumption, audit/outbox and concurrency/rollback tests are complete.
 - Do not treat this domain-only milestone as production reversal authorization or claim transaction-level enforcement.
+
+
+### Durable reversal approval persistence — M1.2e-f
+
+- Persist Finance's `ReversalApproval` aggregate in tenant/ledger scope. Every read, update, unique key and journal foreign key must include both dimensions.
+- Use a scoped idempotency key plus a canonical request fingerprint. Exact retries return the original approval ID; key reuse with a different fingerprint fails.
+- Persist a monotonically increasing optimistic-lock version and append one immutable audit event per transition in the same database transaction.
+- Approval event history is append-only. Never update or delete historical transition evidence through application repositories.
+- Updates must compare the expected version and verify immutable request fields against the persisted row before changing lifecycle state.
+- Actor IDs passed to persistence must be opaque principal IDs from verified Security context; persistence does not itself authenticate or authorize.
+- Do not consume an approval through the generic repository update path. Consumption must be part of the same `JournalPostingUnitOfWork.reverse` transaction as journal, balance, idempotency and outbox writes.
+- Keep public reversal/approval routes disabled until Security authorization and atomic consumption are implemented and tested.
