@@ -11,8 +11,8 @@
     </parent>
     <artifactId>numou-treasury</artifactId>
     <packaging>pom</packaging>
-    <name>Finance - Treasury &amp; Cash Drawer</name>
-    <description>Cash drawer, shift management, and cash reconciliation for POS &amp; Cashiers</description>
+    <name>Finance - Cash Drawer / Till Management</name>
+    <description>Cash drawer sessions, cashier shifts, cash movements and Z-report workflows. This is distinct from enterprise Treasury operations.</description>
     <modules>
         <module>numou-treasury-domain</module>
         <module>numou-treasury-application</module>

@@ -110,7 +110,40 @@ from that repository without a source checkout.
 
 The current root reactor includes accounting, billing, common finance, payment, subscription, Syirkah, tax and wallet modules. The Finance BOM exists under `bom/` and must be included in the root reactor and validated against actual published artifacts before release. Budget is not owned by Finance and must not be added to the Finance reactor or BOM. Its canonical repository is `andalus-ai/numou-budget`; Finance may integrate through published public contracts only. Verify the Budget repository's own source inventory, build and release evidence there.
 
-## 7. Extraction and release acceptance
+## 7. Treasury ownership and migration inventory
+
+The repository currently contains two similarly named but materially different
+areas. They must not be collapsed or deleted as if they were duplicate code:
+
+| Current location | Actual responsibility observed in source | Target ownership / action |
+|---|---|---|
+| `accounting/numou-accounting-treasury` | Enterprise bank accounts, cash positions, payment batches, liquidity, FX exposure, cash pools, netting, debt and investment operations | Treasury capability owns operational state and workflows. Keep the current artifact as a compatibility boundary during migration; Accounting should retain only ledger mapping, posting and reconciliation integration. |
+| `common/treasury/numou-treasury-domain` | Cash drawer sessions, cashier/register shifts, cash sales/refunds, cash-in/out movements and closing discrepancies | This is Cash Drawer / Till Management, not enterprise Treasury. Confirm its consumers and decide whether it belongs with POS/Commerce or remains a separately reusable cash-management capability. |
+| `common/treasury/numou-treasury-application` | Open/close drawer commands and Z-report query contracts | Keep these use cases with the cash-drawer capability; do not treat them as liquidity or bank-treasury application services. |
+| `common/treasury/numou-treasury-adapter` | REST endpoints for drawer sessions and Z-reports | Adapter belongs to the cash-drawer capability and should follow its eventual ownership. |
+
+Observed dependency: `accounting/numou-accounting-application`
+currently declares `numou-accounting-treasury`. The Accounting application
+composition root is therefore the first consumer to migrate when treasury
+operations are extracted. The common cash-drawer reactor is registered under
+`common/`; its existence alone does not prove it is consumed by the
+enterprise Treasury implementation.
+
+Migration sequence:
+
+1. Inventory all source imports, reactor edges, tests, API consumers, persistence tables and published artifact consumers for both trees.
+2. Establish a canonical Treasury domain/application contract for bank, liquidity, cash position, cash pool, debt/investment and netting operations.
+3. Move operational aggregates and use cases out of the Accounting package into Treasury, preserving identifiers, persistence compatibility and public artifact coordinates where required.
+4. Keep Accounting-facing posting and reconciliation as explicit application ports/adapters; do not let Treasury write the ledger directly.
+5. Separately decide the Cash Drawer capability's home with POS/Commerce owners. Do not merge till sessions into bank cash positions or liquidity forecasts.
+6. Deprecate obsolete artifacts only after consumer migration and compatibility tests prove the replacement.
+
+This is an ownership and inventory finding, not proof that all listed
+operations are complete, durable or production-ready. The current source
+contains in-memory treasury state and must not be described as production
+persistence without separate evidence.
+
+## 8. Extraction and release acceptance
 
 A capability is accepted as migrated only when:
 
@@ -124,7 +157,7 @@ A capability is accepted as migrated only when:
 - Consumers use the destination contracts and no longer rely on private Core source paths.
 - CI proves build, tests, static checks and release packaging.
 
-## 8. Known baseline gaps
+## 9. Known baseline gaps
 
 The baseline statements below are checked against the current `main` branch as part of the M1 review. Keep this section synchronized with the actual repository rather than carrying forward extraction-era assumptions.
 
@@ -134,15 +167,15 @@ The baseline statements below are checked against the current `main` branch as p
 - The Finance BOM must still be checked against the actual reactor artifacts and published consumer artifacts. A passing local reactor audit does not prove publication or independent resolution.
 - Budget ownership belongs to `andalus-ai/numou-budget`, not Finance. Do not restore Budget artifacts to the Finance BOM or add Budget implementation modules to this reactor. Finance integration must consume the separate capability's published contracts.
 - The Accounting Application POM references `numou-document`; the artifact's availability and version compatibility must be proven by the clean Finance build and consumer CI.
-- The Accounting Domain POM no longer declares a production dependency on `numou-accounting-islamic`. Islamic Finance remains available to the Accounting Application composition layer, which is the appropriate place to coordinate specialist policy with ledger-facing use cases. CI compilation and tests must confirm no hidden source dependency remains.
+- The Accounting Domain POM still declares a production dependency on `numou-accounting-islamic` on `main`; PR #98 proposes removing it, but that change is not merged. Until PR #98 is accepted and CI verifies it, treat the reverse dependency as an open boundary violation.
 - The current `tax/numou-tax` POM declares Quarkus 3.24.2 while the root Finance POM declares Quarkus 4.0.2. This is a concrete platform-alignment gap.
-- `accounting/numou-accounting-treasury` and `common/treasury/numou-treasury-*` coexist. Their public types and consumers require an ownership/migration inventory before consolidation.
+- Enterprise Treasury operations are currently represented under `accounting/numou-accounting-treasury`, while `common/treasury/numou-treasury-*` is a separate cash-drawer/till-management capability. The names obscure the distinction; migration must preserve the cash-drawer use case and keep Accounting limited to ledger integration.
 - `accounting/accounting-capabilities/numou-accounting-tax` and the standalone `tax/numou-tax*` capability coexist. Their calculation versus accounting-posting boundary must be enforced.
 - The current M1 review has not executed Maven verification. Build and test status must be reported from CI or a real clean checkout; repository inspection alone is not build evidence.
 
 These are migration and verification tasks, not reasons to introduce placeholder dependencies, copy Foundation source, or create duplicate capabilities.
 
-## 9. M1 boundary decisions
+## 10. M1 boundary decisions
 
 See [FINANCE-BOUNDARY-DECISIONS.md](FINANCE-BOUNDARY-DECISIONS.md) for the detailed ownership contract.
 
@@ -151,9 +184,10 @@ The binding decisions are:
 1. Core/Foundation is the only owner of neutral Money primitives.
 2. Accounting owns ledger and posting; source and specialist capabilities integrate through application contracts.
 3. Islamic Finance owns Islamic contract and allocation policy; Accounting owns ledger effects. Conventional Accounting Domain must not depend on Islamic implementation classes.
-4. Treasury owns cash/liquidity/bank movement operations; Accounting Treasury is limited to accounting mapping, reconciliation and posting integration.
+4. Treasury owns bank, cash-position, liquidity, pooling, netting, debt and investment operations; Accounting owns ledger mapping, posting and accounting reconciliation.
 5. Tax owns jurisdictional tax rules, determination and calculation; Accounting Tax is limited to accounting classification and ledger mapping.
 6. Document remains a separate capability and is consumed through stable references/contracts.
-7. Preserve artifact coordinates and persisted data compatibility until source, consumer, test and migration inventories support a staged change.
+7. Cash-drawer/till sessions are distinct from enterprise Treasury. Their final home must be decided with POS/Commerce consumers before moving or renaming public artifacts.
+8. Preserve artifact coordinates and persisted data compatibility until source, consumer, test and migration inventories support a staged change.
 
 These decisions establish the target boundaries. They do not by themselves prove that the current implementation already satisfies them.
