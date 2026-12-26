@@ -12,7 +12,7 @@ import java.util.UUID;
  */
 public interface AccountingStandardsRepository {
     Uni<Void> registerRelease(StandardReleaseRecord release);
-    Uni<List<StandardReleaseRecord>> findReleases(String framework, LocalDate periodStart);
+    Uni<List<StandardReleaseRecord>> findReleases(String framework, LocalDate periodStart, boolean allowEarlyAdoption);
     Uni<Void> appendReleaseEvent(String versionId, long sequence, String eventType,
             String actorPrincipalId, String reason);
     Uni<Void> saveReportingBasisSnapshot(ReportingBasisSnapshotRecord snapshot);
