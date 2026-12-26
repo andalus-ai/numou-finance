@@ -40,6 +40,9 @@ public record AccountingStandardVersion(
         if (status == ReleaseStatus.DRAFT) {
             throw new IllegalArgumentException("Draft releases cannot enter a production registry");
         }
+        if (status == ReleaseStatus.SUPERSEDED && effectiveUntilExclusive == null) {
+            throw new IllegalArgumentException("Superseded releases require an exclusive effective end date");
+        }
     }
 
     public boolean appliesTo(LocalDate reportingPeriodStart, boolean earlyAdoption) {
