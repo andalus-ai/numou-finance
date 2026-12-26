@@ -147,3 +147,11 @@ Explain ownership, behavior, data/event/API compatibility, security and tenant i
 - Actor IDs passed to persistence must be opaque principal IDs from verified Security context; persistence does not itself authenticate or authorize.
 - Do not consume an approval through the generic repository update path. Consumption must be part of the same `JournalPostingUnitOfWork.reverse` transaction as journal, balance, idempotency and outbox writes.
 - Keep public reversal/approval routes disabled until Security authorization and atomic consumption are implemented and tested.
+
+
+### Accounting maker-checker posting — M1.6b
+
+- Follow [ACCOUNTING-MAKER-CHECKER-REMEDIATION.md](docs/architecture/ACCOUNTING-MAKER-CHECKER-REMEDIATION.md) before changing journal submission, approval or posting.
+- Never treat caller-provided `postedBy`, `submittedBy` or `approvedBy` strings as authenticated principal evidence.
+- A canonical journal posting must not bypass a required approval state. Straight-through posting requires a trusted, versioned policy decision; missing policy/Security integration fails closed.
+- Approval must be tenant/ledger scoped, enforce applicable separation of duties, and commit lifecycle/audit/outbox evidence atomically with the state transition.
