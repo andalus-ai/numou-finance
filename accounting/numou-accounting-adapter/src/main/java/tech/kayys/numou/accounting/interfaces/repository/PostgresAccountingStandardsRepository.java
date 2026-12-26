@@ -57,7 +57,7 @@ public final class PostgresAccountingStandardsRepository implements AccountingSt
     }
 
     @Override
-    public Uni<List<StandardReleaseRecord>> findReleases(String framework, LocalDate periodStart) {
+    public Uni<List<StandardReleaseRecord>> findReleases(String framework, LocalDate periodStart, boolean allowEarlyAdoption) {
         requireText(framework, "framework"); Objects.requireNonNull(periodStart, "periodStart");
         return run(() -> {
             List<StandardReleaseRecord> result = new ArrayList<>();
@@ -67,11 +67,12 @@ public final class PostgresAccountingStandardsRepository implements AccountingSt
                            effective_from, effective_until_exclusive, early_adoption_from,
                            source_uri, source_revision, metadata_sha256, registered_by
                       FROM accounting.accounting_standard_release
-                     WHERE framework = ? AND effective_from <= ?
+                     WHERE framework = ? AND (effective_from <= ? OR (? AND early_adoption_from IS NOT NULL AND early_adoption_from <= ?))
                        AND (effective_until_exclusive IS NULL OR ? < effective_until_exclusive)
                      ORDER BY standard_id, effective_from, version_id
                     """)) {
-                s.setString(1, framework); s.setObject(2, periodStart); s.setObject(3, periodStart);
+                s.setString(1, framework); s.setObject(2, periodStart); s.setBoolean(3, allowEarlyAdoption);
+                s.setObject(4, periodStart); s.setObject(5, periodStart);
                 try (ResultSet rs = s.executeQuery()) {
                     while (rs.next()) result.add(new StandardReleaseRecord(
                         rs.getString("version_id"), rs.getString("standard_id"), rs.getString("identifier"),
