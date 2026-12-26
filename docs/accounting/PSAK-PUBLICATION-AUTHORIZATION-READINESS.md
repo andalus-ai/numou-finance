@@ -1,52 +1,57 @@
-# PSAK publication authorization readiness
+# PSAK publication authorization and lifecycle readiness
 
-## Current runtime behavior
+## Runtime authorization behavior
 
-The accounting adapter supplies `DenyByDefaultStandardPublicationAuthorizer`
-as the CDI implementation of `StandardPublicationAuthorizer`. Until a
-security-backed implementation replaces it, every registration and lifecycle
-transition fails with `SecurityException`. This is intentional: absence of an
-authorization integration must never become implicit permission.
+The accounting adapter provides `DenyByDefaultStandardPublicationAuthorizer`
+as a Quarkus default CDI bean. It rejects all publication operations unless a
+deployment supplies a higher-priority, trusted implementation. The default
+must remain enabled in deployments without a verified platform authorization
+integration.
 
-## Required production integration
+## Numou Security integration findings
 
-The production adapter must:
+The Security repository exposes the canonical
+`CurrentPrincipalContextPort`, `AuthorizationServicePort`, and
+`AccessRequest` / `AccessDecision` contracts. Authorization requests are
+tenant-scoped: `PermissionEvaluator` requires the principal to be a member of
+the requested tenant. Its current SPI does not express an explicit global
+platform-resource scope for a global accounting-standard registry.
 
-1. Resolve the actor from Numou Security's verified server-side principal
-   context. It must not treat `actorPrincipalId` from a command or HTTP body as
-   proof of identity.
-2. Authorize the requested standard and exact operation using the canonical
-   Numou Security permission/grant contract.
-3. Enforce tenant/platform scope explicitly. Standards are global reference
-   data; the reserved `system` / `reference-data` persistence scope is not a
-   customer tenant identity or an authorization grant.
-4. Preserve separation of duties using registrant and prior lifecycle actor
-   values loaded from persisted lifecycle history, never values supplied by the
-   caller.
-5. Fail closed on missing principal context, missing grants, unavailable
-   security service, or ambiguous scope.
+Therefore Finance must not map the reserved `system` / `reference-data`
+persistence scope to a fabricated tenant or infer platform authority from a
+tenant membership. A production adapter must wait for an explicit platform
+authorization contract in Numou Security (or another approved trusted platform
+boundary), and must check the authenticated principal against any actor
+identifier carried by an internal command.
 
-## Known integration boundary
+## Trusted lifecycle context
 
-The Finance repository currently demonstrates use of
-`CurrentPrincipalContextPort` in the payment adapter for verified principal
-and tenant context. That port alone is not evidence of a standard-publication
-permission API. The publication adapter must use the canonical grant/permission
-contract from Numou Security when its exact SPI is available; Finance must not
-create a parallel role or permission registry.
+Transition commands now contain intent only: release version, target event,
+actor, evidence, reason and event payload. They do not accept current event,
+sequence, registrant, or previous actor.
 
-## Remaining release gates
+The PostgreSQL unit of work:
+1. Locks the immutable release row with `SELECT ... FOR UPDATE`, serializing
+   concurrent lifecycle transitions for that release.
+2. Loads `registered_by` from the release row.
+3. Loads the current lifecycle head and its actor from the append-only event
+   stream.
+4. Validates legal transition, exact next sequence, registrant separation and
+   reviewer independence using those persisted values.
+5. Appends lifecycle, audit and outbox records in the same transaction.
 
-- Replace the deny-by-default bean with the Numou Security-backed adapter.
-- Change publication commands to obtain actor identity from trusted execution
-  context rather than caller-provided fields.
-- Load registrant and previous actor from the persisted lifecycle stream before
-  evaluating separation of duties; retain a transactional head check to prevent
-  time-of-check/time-of-use races.
-- Add PostgreSQL Testcontainers tests for concurrent transitions, duplicate
-  sequence attempts, and rollback of lifecycle, audit, and outbox writes.
-- Verify global reference-data outbox routing and prevent customer-tenant
-  consumers from processing platform events accidentally.
+The database row lock remains held until commit/rollback, so a competing
+transition cannot validate against a stale lifecycle head and then append.
 
-Until these gates pass, PSAK publication remains deliberately unavailable in
-the default deployment and must not be described as production-authorized.
+## Remaining production gates
+
+- Add a Numou Security platform/global resource authorization contract and
+  implement the Finance adapter against its verified principal and grant APIs.
+- Add PostgreSQL Testcontainers coverage for concurrent transitions, duplicate
+  attempts, invalid transitions, and rollback of lifecycle, audit and outbox.
+- Verify global reference-data outbox routing so tenant consumers cannot
+  accidentally process platform events.
+- Validate event payload JSON and canonical provenance evidence before commit.
+
+PSAK publication is not production-authorized or PSAK-compliance-certified
+until these gates are completed.
