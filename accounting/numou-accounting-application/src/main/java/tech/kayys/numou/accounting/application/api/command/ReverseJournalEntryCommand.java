@@ -19,16 +19,16 @@ public record ReverseJournalEntryCommand(
         String correlationId,
         String causationId,
         String reversedBy,
-        String reason,
-        LocalDate accountingDate,
-        String idempotencyKey
+        String reason
 ) implements Command {
+
     /** Compatibility bridge only; new integrations must provide accounting date and stable idempotency key. */
     @Deprecated(forRemoval = false)
     public ReverseJournalEntryCommand(JournalEntryId journalEntryId, TenantRef tenantId, LedgerId ledgerId,
-                                      String reversedBy, String reason) {
-        this(journalEntryId, tenantId, ledgerId, reversedBy, reason,
-                LocalDate.now(ZoneOffset.UTC), "legacy-reversal:" + journalEntryId.value());
+                                     String reversedBy, String reason) {
+        this(journalEntryId, tenantId, ledgerId, LocalDate.now(ZoneOffset.UTC),
+                "legacy-reversal:" + Objects.requireNonNull(journalEntryId, "journalEntryId").value(),
+                null, null, reversedBy, reason);
     }
 
     @Deprecated(forRemoval = false)
@@ -61,12 +61,5 @@ public record ReverseJournalEntryCommand(
         if (value != null && (value.isBlank() || value.length() > 128)) {
             throw new IllegalArgumentException(field + " must be null or contain 1..128 characters");
         }
-        if (reversedBy == null || reversedBy.isBlank())
-            throw new IllegalArgumentException("reversedBy is required");
-        if (reason == null || reason.isBlank())
-            throw new IllegalArgumentException("reason is required");
-        Objects.requireNonNull(accountingDate, "accountingDate is required");
-        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 256)
-            throw new IllegalArgumentException("idempotencyKey must contain 1..256 characters");
     }
 }
