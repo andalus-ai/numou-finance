@@ -15,22 +15,19 @@ import java.util.UUID;
  */
 @ApplicationScoped
 public final class StandardPublicationService {
-    private final StandardPublicationPolicy policy;
     private final StandardPublicationAuthorizer authorizer;
     private final StandardPublicationUnitOfWork unitOfWork;
 
     @Inject
-    public StandardPublicationService(StandardPublicationPolicy policy,
-            StandardPublicationAuthorizer authorizer,
+    public StandardPublicationService(StandardPublicationAuthorizer authorizer,
             StandardPublicationUnitOfWork unitOfWork) {
-        this.policy = Objects.requireNonNull(policy);
         this.authorizer = Objects.requireNonNull(authorizer);
         this.unitOfWork = Objects.requireNonNull(unitOfWork);
     }
 
     public Uni<Void> register(RegisterCommand c) {
         Objects.requireNonNull(c, "command");
-        policy.validateRegistration(new StandardPublicationPolicy.Registration(
+        new StandardPublicationPolicy().validateRegistration(new StandardPublicationPolicy.Registration(
                 c.versionId(), c.standardId(), c.title(), c.sourceUri(), c.sourceRevision(),
                 c.metadataSha256(), c.actorPrincipalId(), c.authorityEvidenceRef()));
         return authorizer.requirePermission(c.actorPrincipalId(),
