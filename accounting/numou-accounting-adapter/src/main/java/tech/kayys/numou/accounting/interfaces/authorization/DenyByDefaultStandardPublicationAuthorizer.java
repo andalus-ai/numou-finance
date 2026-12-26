@@ -1,6 +1,7 @@
 package tech.kayys.numou.accounting.interfaces.authorization;
 
 import io.smallrye.mutiny.Uni;
+import io.quarkus.arc.DefaultBean;
 import jakarta.enterprise.context.ApplicationScoped;
 import tech.kayys.numou.accounting.application.compliance.StandardPublicationAuthorizer;
 
@@ -12,7 +13,8 @@ import tech.kayys.numou.accounting.application.compliance.StandardPublicationAut
  * service before enabling standard registration or lifecycle transitions.</p>
  */
 @ApplicationScoped
-public final class DenyByDefaultStandardPublicationAuthorizer
+@DefaultBean
+public class DenyByDefaultStandardPublicationAuthorizer
         implements StandardPublicationAuthorizer {
 
     @Override
