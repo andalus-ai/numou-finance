@@ -295,4 +295,5 @@ class GeneralLedgerAndReportingServiceTest {
         assertEquals(JournalEntry.EntryStatus.POSTED, journalStore.get(originalId).getStatus());
         assertEquals(1, journalStore.size(), "no reversal journal may be written without approval");
         assertTrue(outboxEvents.isEmpty(), "no reversal event may be emitted without approval");
-    }}
+    }
+}
