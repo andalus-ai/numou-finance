@@ -35,8 +35,6 @@ import java.util.UUID;
  * field is accepted. Financial writes and approval consumption remain in the posting UOW.
  */
 public final class ReversalApprovalApplicationService {
-    private static final String SOURCE_TYPE = "journal-reversal";
-
     private final JournalEntryRepository journalEntries;
     private final ReversalApprovalRepository approvals;
     private final JournalPostingUnitOfWork postingUnitOfWork;
