@@ -29,10 +29,14 @@ import tech.kayys.numou.accounting.application.port.FiscalPeriodRepository;
 import tech.kayys.numou.accounting.application.port.FixedAssetRepository;
 import tech.kayys.numou.accounting.application.port.JournalEntryRepository;
 import tech.kayys.numou.accounting.application.port.JournalPostingUnitOfWork;
+import tech.kayys.numou.accounting.application.port.ReversalApprovalRepository;
+import tech.kayys.numou.accounting.application.port.ReversalAuthorizationPort;
+import tech.kayys.numou.accounting.application.port.ReversalApprovalPolicyPort;
 import tech.kayys.numou.accounting.application.projection.ProjectionRegistry;
 import tech.kayys.numou.accounting.application.projection.TrialBalanceProjection;
 import tech.kayys.numou.accounting.application.rule.DeclarativeRuleEngine;
 import tech.kayys.numou.accounting.application.service.*;
+import java.time.Clock;
 import tech.kayys.numou.accounting.application.tax.TaxService;
 import tech.kayys.numou.accounting.application.workflow.gamelan.GamelanWorkflowClient;
 import tech.kayys.numou.accounting.application.workflow.gamelan.InMemoryGamelanWorkflowAdapter;
@@ -83,12 +87,17 @@ public class AccountingServiceProducer {
             OutboxRepository outboxRepo,
             ProjectionRegistry projectionRegistry,
             JournalPostingService postingService,
-            JournalEntryReversalService reversalService
+            ReversalApprovalApplicationService reversalApprovalService
     ) {
         DefaultCommandBus bus = new DefaultCommandBus();
         bus.registerHandler(PostJournalEntryCommand.class, new PostJournalEntryHandler(postingService));
         bus.registerHandler(ApproveJournalEntryCommand.class, new ApproveJournalEntryHandler(journalRepo, outboxRepo));
-        bus.registerHandler(ReverseJournalEntryCommand.class, new ReverseJournalEntryHandler(reversalService));
+        bus.registerHandler(RequestReversalApprovalCommand.class,
+                new RequestReversalApprovalHandler(reversalApprovalService));
+        bus.registerHandler(ApproveReversalApprovalCommand.class,
+                new ApproveReversalApprovalHandler(reversalApprovalService));
+        bus.registerHandler(ExecuteApprovedReversalCommand.class,
+                new ExecuteApprovedReversalHandler(reversalApprovalService));
         bus.registerHandler(CreateAccountCommand.class, new CreateAccountHandler(accountRepo, outboxRepo));
         return bus;
     }
@@ -124,11 +133,15 @@ public class AccountingServiceProducer {
 
     @Produces
     @ApplicationScoped
-    public JournalEntryReversalService reversalService(
+    public ReversalApprovalApplicationService reversalApprovalApplicationService(
             JournalEntryRepository journalRepo,
-            JournalPostingUnitOfWork postingUnitOfWork
+            ReversalApprovalRepository approvalRepo,
+            JournalPostingUnitOfWork postingUnitOfWork,
+            ReversalAuthorizationPort authorization,
+            ReversalApprovalPolicyPort policy
     ) {
-        return new JournalEntryReversalService(journalRepo, postingUnitOfWork);
+        return new ReversalApprovalApplicationService(journalRepo, approvalRepo, postingUnitOfWork,
+                authorization, policy, Clock.systemUTC());
     }
 
     @Produces
