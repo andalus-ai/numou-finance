@@ -7,7 +7,8 @@ import tech.kayys.numou.accounting.application.service.JournalEntryReversalServi
 import tech.kayys.numou.accounting.domain.identifier.JournalEntryId;
 import java.util.Objects;
 
-/** CQRS adapter; reversal policy and orchestration live in JournalEntryReversalService. */
+/** @deprecated Unapproved reversal command is no longer registered in the command bus. */
+@Deprecated(forRemoval = true)
 public final class ReverseJournalEntryHandler implements CommandHandler<ReverseJournalEntryCommand, JournalEntryId> {
     private final JournalEntryReversalService reversalService;
     public ReverseJournalEntryHandler(JournalEntryReversalService reversalService) {

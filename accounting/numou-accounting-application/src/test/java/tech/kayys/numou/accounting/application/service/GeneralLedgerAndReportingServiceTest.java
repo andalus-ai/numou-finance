@@ -265,8 +265,8 @@ class GeneralLedgerAndReportingServiceTest {
     }
 
     @Test
-    @DisplayName("Reversal Service: Storno reversal cleanly restores account balances")
-    void testReversalRestoresBalances() {
+    @DisplayName("Legacy unapproved reversal service fails closed")
+    void legacyReversalPathIsDisabled() {
         AccountId bankId = AccountId.generate();
         Account bank = new Account(bankId, "1002", "Bank", AccountType.ASSET, usd);
         bank.debit(Money.of(1000L, usd));
@@ -277,40 +277,23 @@ class GeneralLedgerAndReportingServiceTest {
         ap.credit(Money.of(1000L, usd));
         accountStore.put(apId, ap);
 
-        // Entry to pay AP: Debit AP 400, Credit Bank 400
         JournalEntryId originalId = JournalEntryId.generate();
         JournalEntry original = new JournalEntry(originalId, "PAY-01", java.time.Instant.now(), "Pay AP");
         original.addLine(apId, Money.of(400L, usd), Money.zero(usd), "Debit AP");
         original.addLine(bankId, Money.zero(usd), Money.of(400L, usd), "Credit Bank");
         original.post();
-
-        bank.credit(Money.of(400L, usd)); // bank balance is now 600
-        ap.debit(Money.of(400L, usd));     // ap balance is now 600
         journalStore.put(originalId, original);
 
-        assertEquals(Money.of(600L, usd), bank.getCurrentBalance());
-        assertEquals(Money.of(600L, usd), ap.getCurrentBalance());
-
-        // Perform Storno reversal
-        LocalDate reversalDate = LocalDate.now();
         ReverseJournalEntryCommand command = new ReverseJournalEntryCommand(
-                originalId, original.tenantId(), original.ledgerId(), reversalDate,
+                originalId, original.tenantId(), original.ledgerId(), LocalDate.now(),
                 "reverse-pay-01", "test-correlation", "test-causation", "admin", "Wrong payment");
-        JournalEntryId revId = reversalService.reverse(command).await().atMost(Duration.ofSeconds(5));
-        assertNotNull(revId);
+        assertThrows(RuntimeException.class,
+                () -> reversalService.reverse(command).await().indefinitely());
 
-        // Balances should be restored to 1000
         assertEquals(Money.of(1000L, usd), bank.getCurrentBalance());
         assertEquals(Money.of(1000L, usd), ap.getCurrentBalance());
-        assertEquals(JournalEntry.EntryStatus.POSTED, journalStore.get(originalId).getStatus(),
-                "the original posted journal must remain immutable");
-        JournalEntry reversal = journalStore.values().stream()
-                .filter(entry -> originalId.equals(entry.getReversalOfEntryId()))
-                .findFirst().orElseThrow();
-        assertEquals(JournalEntry.EntryStatus.POSTED, reversal.getStatus());
-        assertEquals(originalId, reversal.getReversalOfEntryId());
-        assertEquals(1, outboxEvents.size());
-        assertEquals("JournalEntryReversed", outboxEvents.get(0).eventType());
-        assertTrue(outboxEvents.get(0).payload().contains("\"schemaVersion\":1"));
+        assertEquals(JournalEntry.EntryStatus.POSTED, journalStore.get(originalId).getStatus());
+        assertEquals(1, journalStore.size(), "no reversal journal may be written without approval");
+        assertTrue(outboxEvents.isEmpty(), "no reversal event may be emitted without approval");
     }
 }

@@ -16,6 +16,7 @@ import tech.kayys.numou.accounting.domain.ledger.LedgerId;
 import tech.kayys.numou.accounting.domain.model.Account;
 import tech.kayys.numou.accounting.domain.model.JournalEntry;
 import tech.kayys.numou.accounting.domain.reversal.ReversalApproval;
+import tech.kayys.numou.accounting.domain.reversal.JournalEntryFingerprint;
 import tech.kayys.numou.accounting.domain.reversal.ReversalApprovalId;
 import tech.kayys.numou.accounting.domain.multitenancy.TenantRef;
 import tech.kayys.numou.accounting.domain.valueobject.AccountStatus;
@@ -24,10 +25,6 @@ import tech.kayys.numou.foundation.domain.valueobject.Currency;
 import tech.kayys.numou.foundation.domain.valueobject.Money;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -769,51 +766,6 @@ class PostgresJournalPostingUnitOfWorkTest {
         assertTrue(journals.findById(tenant, ledger, reversal.id()).await().indefinitely().isEmpty());
         assertEquals(0, countReversals(tenant, ledger, original.id()));
         assertEquals(0, countIdempotency(tenant, ledger, "journal-reversal", "approved-reversal-rollback"));
-    }
-
-    private static String fingerprintForTest(JournalEntry entry) {
-        StringBuilder value = new StringBuilder();
-        appendFingerprintForTest(value, entry.tenantId().value());
-        appendFingerprintForTest(value, entry.ledgerId().value());
-        appendFingerprintForTest(value, entry.getDescription());
-        appendFingerprintForTest(value, entry.getShariaContractType().name());
-        for (JournalEntry.JournalLine line : entry.getLines()) {
-            appendFingerprintForTest(value, line.accountId().value().toString());
-            appendFingerprintForTest(value, line.debit().amount().toPlainString());
-            appendFingerprintForTest(value, line.debit().currency().code());
-            appendFingerprintForTest(value, line.credit().amount().toPlainString());
-            appendFingerprintForTest(value, line.credit().currency().code());
-            appendFingerprintForTest(value, java.util.Objects.toString(line.description(), ""));
-            appendFingerprintForTest(value, line.contractType() == null ? "" : line.contractType().name());
-            appendFingerprintForTest(value, line.baseDebit().amount().toPlainString());
-            appendFingerprintForTest(value, line.baseDebit().currency().code());
-            appendFingerprintForTest(value, line.baseCredit().amount().toPlainString());
-            appendFingerprintForTest(value, line.baseCredit().currency().code());
-            appendFingerprintForTest(value, java.util.Objects.toString(line.dimensions(), ""));
-        }
-        return sha256ForTest(value.toString());
-    }
-
-    private static String reversalFingerprintForTest(JournalEntry reversal) {
-        StringBuilder value = new StringBuilder(fingerprintForTest(reversal));
-        appendFingerprintForTest(value, reversal.getReversalOfEntryId().value().toString());
-        appendFingerprintForTest(value, reversal.getEntryDate().toString());
-        appendFingerprintForTest(value, java.util.Objects.toString(reversal.getReversedBy(), ""));
-        return sha256ForTest(value.toString());
-    }
-
-    private static void appendFingerprintForTest(StringBuilder target, String field) {
-        String normalized = java.util.Objects.toString(field, "");
-        target.append(normalized.length()).append(':').append(normalized);
-    }
-
-    private static String sha256ForTest(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 
     private static Account account(TenantRef tenant, LedgerId ledger, AccountType type, String code) {
