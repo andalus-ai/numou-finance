@@ -512,7 +512,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
             ReversalApprovalId approvalId, JournalEntryId canonicalReversalId, long expectedVersion,
             String approver) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("""
-                SELECT state, consumed_by_reversal_id, approver_principal_id
+                SELECT state, version, consumed_by_reversal_id, approver_principal_id
                   FROM accounting.reversal_approval
                  WHERE tenant_id = ? AND ledger_id = ? AND id = ?
                  FOR UPDATE
@@ -523,6 +523,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
             try (ResultSet rows = statement.executeQuery()) {
                 if (!rows.next() || !"CONSUMED".equals(rows.getString("state"))
                         || !canonicalReversalId.value().toString().equals(rows.getString("consumed_by_reversal_id"))
+                        || rows.getLong("version") != expectedVersion + 1
                         || !approver.equals(rows.getString("approver_principal_id"))) {
                     throw new IllegalStateException("Idempotent reversal replay is not backed by the same consumed approval");
                 }
