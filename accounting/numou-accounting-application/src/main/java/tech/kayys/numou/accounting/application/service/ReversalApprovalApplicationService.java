@@ -71,6 +71,7 @@ public final class ReversalApprovalApplicationService {
                                             "Original journal not found in tenant/ledger scope"));
                                 }
                                 JournalEntry original = optional.get();
+                                requireJournalScope(original, command.tenantId(), command.ledgerId());
                                 if (original.getStatus() != JournalEntry.EntryStatus.POSTED || original.isReversal()) {
                                     return Uni.createFrom().failure(new IllegalStateException(
                                             "Only an original POSTED journal can be submitted for full reversal"));
@@ -104,6 +105,7 @@ public final class ReversalApprovalApplicationService {
                     }
                     ReversalApprovalRecord record = optional.get();
                     ReversalApproval approval = record.approval();
+                    requireApprovalScope(approval, command.tenantId(), command.ledgerId());
                     return authorization.authorize(ReversalAuthorizationPort.Action.APPROVE,
                                     command.tenantId(), command.ledgerId(), approval.originalJournalId())
                             .chain(actor -> {
@@ -125,6 +127,7 @@ public final class ReversalApprovalApplicationService {
                     }
                     ReversalApprovalRecord record = optional.get();
                     ReversalApproval approval = record.approval();
+                    requireApprovalScope(approval, command.tenantId(), command.ledgerId());
                     if (record.version() != command.expectedApprovalVersion()) {
                         return Uni.createFrom().failure(new IllegalStateException(
                                 "Reversal approval version changed; reload before execution"));
@@ -149,6 +152,7 @@ public final class ReversalApprovalApplicationService {
                                                         "Original journal not found in tenant/ledger scope"));
                                             }
                                             JournalEntry original = originalOptional.get();
+                                            requireJournalScope(original, command.tenantId(), command.ledgerId());
                                             if (original.getStatus() != JournalEntry.EntryStatus.POSTED
                                                     || original.isReversal()) {
                                                 return Uni.createFrom().failure(new IllegalStateException(
@@ -178,6 +182,22 @@ public final class ReversalApprovalApplicationService {
                                         });
                             });
                 });
+    }
+
+    private static void requireJournalScope(JournalEntry entry,
+                                            tech.kayys.numou.accounting.domain.multitenancy.TenantRef tenantId,
+                                            tech.kayys.numou.accounting.domain.ledger.LedgerId ledgerId) {
+        if (!entry.tenantId().equals(tenantId) || !entry.ledgerId().equals(ledgerId)) {
+            throw new SecurityException("Journal repository returned an entry outside the requested tenant/ledger");
+        }
+    }
+
+    private static void requireApprovalScope(ReversalApproval approval,
+                                             tech.kayys.numou.accounting.domain.multitenancy.TenantRef tenantId,
+                                             tech.kayys.numou.accounting.domain.ledger.LedgerId ledgerId) {
+        if (!approval.tenantId().equals(tenantId) || !approval.ledgerId().equals(ledgerId)) {
+            throw new SecurityException("Approval repository returned a record outside the requested tenant/ledger");
+        }
     }
 
     private static void requireActorScope(AuthorizedReversalActor actor,
