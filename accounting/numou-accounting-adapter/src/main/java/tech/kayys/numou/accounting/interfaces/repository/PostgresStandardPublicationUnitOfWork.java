@@ -52,7 +52,7 @@ public final class PostgresStandardPublicationUnitOfWork implements StandardPubl
             audit(c, r.auditId(), "STANDARD_REGISTERED", r.registeredBy(),
                     "accounting-standard:" + r.versionId(), r.metadataJson());
             outbox(c, r.outboxId(), r.versionId(), "ACCOUNTING_STANDARD_REGISTERED", r.metadataJson());
-            return null;
+            return;
         });
     }
 
@@ -101,7 +101,7 @@ public final class PostgresStandardPublicationUnitOfWork implements StandardPubl
             audit(c, t.auditId(), "STANDARD_" + t.targetEvent(), t.actorPrincipalId(),
                     "accounting-standard:" + t.versionId(), t.eventPayload());
             outbox(c, t.outboxId(), t.versionId(), "ACCOUNTING_STANDARD_" + t.targetEvent(), t.eventPayload());
-            return null;
+            return;
         });
     }
 
