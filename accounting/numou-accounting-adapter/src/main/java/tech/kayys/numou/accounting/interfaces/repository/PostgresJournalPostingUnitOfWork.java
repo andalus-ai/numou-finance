@@ -593,34 +593,6 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
         }
     }
 
-    private void lockAndRequireOpenFiscalPeriod(Connection connection, JournalEntry reversal) throws SQLException {
-        LocalDate accountingDate = LocalDate.ofInstant(reversal.getEntryDate(), ZoneOffset.UTC);
-        String sql = """
-            SELECT period_name, status
-              FROM accounting.fiscal_period
-             WHERE tenant_id = ? AND ledger_id = ?
-               AND start_date <= ? AND end_date >= ?
-             ORDER BY start_date DESC
-             LIMIT 1
-             FOR UPDATE
-            """;
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, reversal.tenantId().value());
-            statement.setString(2, reversal.ledgerId().value());
-            statement.setObject(3, accountingDate);
-            statement.setObject(4, accountingDate);
-            try (ResultSet rows = statement.executeQuery()) {
-                if (!rows.next()) {
-                    throw new IllegalStateException("No fiscal period covers reversal accounting date " + accountingDate);
-                }
-                if (!"OPEN".equals(rows.getString("status"))) {
-                    throw new IllegalStateException("Cannot reverse into closed or locked fiscal period: "
-                            + rows.getString("period_name"));
-                }
-            }
-        }
-    }
-
     private static String fingerprint(JournalEntry entry) {
         StringBuilder value = new StringBuilder();
         appendFingerprintField(value, entry.tenantId().value());
