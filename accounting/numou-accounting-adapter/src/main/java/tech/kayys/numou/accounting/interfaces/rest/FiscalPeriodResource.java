@@ -1,71 +1,60 @@
 package tech.kayys.numou.accounting.interfaces.rest;
 
-import io.smallrye.mutiny.Uni;
-import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
-import tech.kayys.numou.accounting.application.port.FiscalPeriodRepository;
-import tech.kayys.numou.accounting.application.service.FiscalPeriodService;
-import tech.kayys.numou.accounting.domain.identifier.AccountId;
-import tech.kayys.numou.accounting.domain.identifier.FiscalPeriodId;
-import tech.kayys.numou.accounting.domain.model.FiscalPeriod;
 
-import java.util.List;
-import java.util.UUID;
-
+/**
+ * Fiscal-period REST operations are quarantined until verified principal
+ * context, tenant/ledger scope, resource authorization and actor attribution
+ * are composed. A path identifier alone is not an authorization boundary.
+ */
 @Path("/api/v1/accounting/periods")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-@Tag(name = "Fiscal Period API", description = "Endpoints for fiscal period management and year-end closing")
+@Tag(name = "Fiscal Period API", description = "Fiscal-period routes pending verified tenant and ledger authorization")
 public class FiscalPeriodResource {
 
-    @Inject
-    FiscalPeriodService fiscalPeriodService;
-
-    @Inject
-    FiscalPeriodRepository fiscalPeriodRepository;
-
-    
-public record YearEndClosingRequest(int year, UUID retainedEarningsAccountId, String closedBy) {}
-
     @GET
-    @Operation(summary = "List all fiscal periods")
-    public Uni<List<FiscalPeriod>> listPeriods() {
-        return fiscalPeriodRepository.findAll();
+    @Operation(summary = "List fiscal periods (disabled pending verified scope)")
+    public Response listPeriods() {
+        return unavailable();
     }
 
     @POST
     @Path("/{id}/close")
-    @Operation(summary = "Close a fiscal period")
-    public Uni<Response> closePeriod(@PathParam("id") UUID id) {
-        return fiscalPeriodService.closePeriod(FiscalPeriodId.of(id))
-                .map(v -> Response.ok().build());
+    @Operation(summary = "Close fiscal period (disabled pending verified authorization)")
+    public Response closePeriod(@PathParam("id") String id) {
+        return unavailable();
     }
 
     @POST
     @Path("/{id}/lock")
-    @Operation(summary = "Lock a fiscal period (audit freeze)")
-    public Uni<Response> lockPeriod(@PathParam("id") UUID id) {
-        return fiscalPeriodService.lockPeriod(FiscalPeriodId.of(id))
-                .map(v -> Response.ok().build());
+    @Operation(summary = "Lock fiscal period (disabled pending verified authorization)")
+    public Response lockPeriod(@PathParam("id") String id) {
+        return unavailable();
     }
 
     @POST
     @Path("/{id}/reopen")
-    @Operation(summary = "Reopen a closed fiscal period")
-    public Uni<Response> reopenPeriod(@PathParam("id") UUID id) {
-        return fiscalPeriodService.reopenPeriod(FiscalPeriodId.of(id))
-                .map(v -> Response.ok().build());
+    @Operation(summary = "Reopen fiscal period (disabled pending verified authorization)")
+    public Response reopenPeriod(@PathParam("id") String id) {
+        return unavailable();
     }
 
     @POST
     @Path("/year-end-close")
-    @Operation(summary = "Perform year-end closing sweep to Retained Earnings")
-    public Uni<Response> yearEndClose(YearEndClosingRequest req) {
-        return fiscalPeriodService.performYearEndClosing(req.year(), AccountId.of(req.retainedEarningsAccountId()), req.closedBy())
-                .map(jeId -> Response.ok(jeId).build());
+    @Operation(summary = "Perform year-end close (disabled pending verified authorization)")
+    public Response yearEndClose(String request) {
+        return unavailable();
+    }
+
+    private static Response unavailable() {
+        return Response.status(Response.Status.NOT_IMPLEMENTED)
+                .entity("Fiscal-period operations require verified principal context, authorized tenant/ledger scope, "
+                        + "resource-level authorization and server-derived actor attribution.")
+                .build();
     }
 }
