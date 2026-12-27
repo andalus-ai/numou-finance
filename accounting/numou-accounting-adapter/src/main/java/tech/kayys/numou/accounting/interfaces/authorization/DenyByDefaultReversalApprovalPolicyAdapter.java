@@ -11,7 +11,7 @@ import java.time.LocalDate;
 
 /** Fails closed until a versioned Finance reversal policy is configured. */
 @ApplicationScoped
-public final class DenyByDefaultReversalApprovalPolicyAdapter implements ReversalApprovalPolicyPort {
+public class DenyByDefaultReversalApprovalPolicyAdapter implements ReversalApprovalPolicyPort {
     @Override
     public Uni<Policy> resolve(TenantRef tenantId, LedgerId ledgerId, JournalEntry original,
                                LocalDate accountingDate, String requesterPrincipalId) {
