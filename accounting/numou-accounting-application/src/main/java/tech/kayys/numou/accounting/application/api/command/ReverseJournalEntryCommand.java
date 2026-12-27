@@ -9,7 +9,8 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Objects;
 
-/** Explicitly scoped, retry-safe full storno reversal request. */
+/** @deprecated Unapproved reversals are disabled; use the approval request/execute commands. */
+@Deprecated(forRemoval = true)
 public record ReverseJournalEntryCommand(
         JournalEntryId journalEntryId,
         TenantRef tenantId,
