@@ -166,3 +166,9 @@ Explain ownership, behavior, data/event/API compatibility, security and tenant i
 - Append the CONSUMED lifecycle event and increment the approval version in the same transaction. Any journal, balance or outbox failure must roll back approval consumption and idempotency.
 - Legacy reversal overloads are deprecated for source compatibility only. Do not add new callers; migrate and remove all legacy call sites before enabling public reversal routes.
 - Public reversal routes remain disabled until verified Security context and policy authorization are wired at the application boundary and concurrency, replay, stale-version, expiry, wrong-principal and rollback tests pass.
+
+
+### Accounting domain classification ownership
+
+- Types referenced by core accounting aggregates belong in numou-accounting-domain, even when their semantics are introduced by an optional capability. Optional capabilities may provide policies, strategies and workflows over these types; the core domain must never depend on a capability artifact.
+- ShariaContractType is a domain-level journal classification. The Islamic-finance capability consumes it from the accounting domain and must not redeclare or own a duplicate.
