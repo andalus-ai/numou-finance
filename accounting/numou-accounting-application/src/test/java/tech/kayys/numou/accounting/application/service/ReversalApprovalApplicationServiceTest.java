@@ -120,7 +120,7 @@ class ReversalApprovalApplicationServiceTest {
                 "JE-APPROVAL-1", NOW.minusSeconds(3600), "Original posting");
         AccountId debit = AccountId.generate();
         AccountId credit = AccountId.generate();
-        Money amount = Money.of(125L, Currency.IDR());
+        Money amount = Money.of(125L, Currency.of("IDR"));
         entry.addLine(debit, amount, Money.zero(Currency.IDR()), "Debit");
         entry.addLine(credit, Money.zero(Currency.IDR()), amount, "Credit");
         entry.post("integration-system");
