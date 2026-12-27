@@ -408,7 +408,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
 
                 lockAndValidateApprovedRequest(connection, reversal, approvalId, expectedApprovalVersion,
                         approverPrincipalId, originalFingerprint);
-                lockAndRequireOpenFiscalPeriod(connection, reversal);
+                lockAndValidateReversalFiscalPeriod(connection, reversal);
                 applyLockedAccountBalances(connection, reversal);
                 PostgresJournalEntryRepository.saveWithinTransaction(connection, reversal);
                 for (OutboxEvent event : events) PostgresOutboxRepository.save(connection, event);
