@@ -22,6 +22,10 @@ The application caller must pass an opaque principal ID obtained from a verified
 
 Public reversal and approval routes remain disabled until the Finance application flow is wired to verified Security context and policy authorization. Legacy reversal overloads remain deprecated for source compatibility during caller migration; new application flows must use only the approval-bound overload and legacy call sites must be removed before production enablement.
 
+## Domain boundary correction
+
+The CI-blocking dependency inversion was corrected in this milestone: ShariaContractType is a shared accounting-domain classification used by the journal aggregate and Islamic-finance capability. Its source now belongs to numou-accounting-domain under the existing package name; the optional Islamic capability consumes the domain type instead of owning a type required by the core aggregate.
+
 ## Verification
 
-PostgreSQL Testcontainers coverage exercises successful consumption and rollback when outbox persistence fails. Follow-up coverage should add concurrent same-approval consumption, exact replay after commit, wrong principal, stale approval version, expired approval, changed original journal and tenant/ledger isolation.
+PostgreSQL Testcontainers coverage exercises successful consumption, exact replay without duplicate outbox publication, wrong principal, stale approval version, unknown scoped approval, concurrent competing reversals, and rollback when outbox persistence fails. Additional follow-up coverage should exercise approval expiry and a changed original journal between request and consumption.
