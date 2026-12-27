@@ -598,9 +598,9 @@ class PostgresJournalPostingUnitOfWorkTest {
                 ReversalApprovalId.generate(), tenant, ledger, original.id(), fingerprintForTest(original),
                 date, "Correct misclassification", "maker-1", "reversal-policy-v1",
                 requestedAt, requestedAt.plusSeconds(900));
-        approval.approve("checker-1", requestedAt.plusSeconds(1));
         PostgresReversalApprovalRepository approvals = new PostgresReversalApprovalRepository(dataSource);
         approvals.create(approval, "approval-request-1", "a".repeat(64)).await().indefinitely();
+        approval.approve("checker-1", requestedAt.plusSeconds(1));
         var approved = approvals.update(approval, 0, "checker-1", "Independent approval")
                 .await().indefinitely();
         assertEquals(1, approved.version());
@@ -677,9 +677,9 @@ class PostgresJournalPostingUnitOfWorkTest {
                 ReversalApprovalId.generate(), tenant, ledger, original.id(), fingerprintForTest(original),
                 date, "Concurrent consumption", "maker-concurrent", "reversal-policy-v1",
                 requestedAt, requestedAt.plusSeconds(900));
-        approval.approve("checker-concurrent", requestedAt.plusSeconds(1));
         PostgresReversalApprovalRepository approvals = new PostgresReversalApprovalRepository(dataSource);
         approvals.create(approval, "approval-request-concurrent", "c".repeat(64)).await().indefinitely();
+        approval.approve("checker-concurrent", requestedAt.plusSeconds(1));
         var approved = approvals.update(approval, 0, "checker-concurrent", "Independent approval")
                 .await().indefinitely();
 
@@ -750,9 +750,9 @@ class PostgresJournalPostingUnitOfWorkTest {
                 ReversalApprovalId.generate(), tenant, ledger, original.id(), fingerprintForTest(original),
                 date, "Rollback proof", "maker-2", "reversal-policy-v1",
                 requestedAt, requestedAt.plusSeconds(900));
-        approval.approve("checker-2", requestedAt.plusSeconds(1));
         PostgresReversalApprovalRepository approvals = new PostgresReversalApprovalRepository(dataSource);
         approvals.create(approval, "approval-request-rollback", "b".repeat(64)).await().indefinitely();
+        approval.approve("checker-2", requestedAt.plusSeconds(1));
         var approved = approvals.update(approval, 0, "checker-2", "Independent approval")
                 .await().indefinitely();
 
