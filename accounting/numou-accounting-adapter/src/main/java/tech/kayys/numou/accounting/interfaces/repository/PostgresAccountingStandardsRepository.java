@@ -166,7 +166,7 @@ public final class PostgresAccountingStandardsRepository implements AccountingSt
         });
     }
 
-    private static Uni<Void> run(SqlWork<Void> work) {
+    private static <T> Uni<T> run(SqlWork<T> work) {
         return Uni.createFrom().item(() -> work.execute())
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
