@@ -382,6 +382,13 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
             boolean autoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
             try {
+                // Preserve the global reversal lock order: original journal before idempotency.
+                // This matches the legacy reversal path and prevents cross-path lock inversion.
+                JournalEntry original = PostgresJournalEntryRepository.findByIdForUpdate(
+                        connection, reversal.tenantId(), reversal.ledgerId(), originalSnapshot.id())
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Original journal not found in tenant/ledger scope"));
+
                 JournalEntryId duplicate = reserveSourceIdentity(connection, reversal,
                         "journal-reversal", idempotencyKey, requestFingerprint);
                 if (duplicate != null) {
@@ -390,11 +397,6 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
                     connection.commit();
                     return duplicate;
                 }
-
-                JournalEntry original = PostgresJournalEntryRepository.findByIdForUpdate(
-                        connection, reversal.tenantId(), reversal.ledgerId(), originalSnapshot.id())
-                        .orElseThrow(() -> new IllegalArgumentException(
-                                "Original journal not found in tenant/ledger scope"));
                 if (original.getStatus() != JournalEntry.EntryStatus.POSTED || original.isReversal()) {
                     throw new IllegalStateException("Only an original POSTED journal can be fully reversed");
                 }
