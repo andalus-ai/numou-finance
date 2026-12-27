@@ -175,3 +175,14 @@ Explain ownership, behavior, data/event/API compatibility, security and tenant i
 
 
 - Reversal database lock order is global: lock the original journal first, then reserve/lock the idempotency identity, then lock the approval, then fiscal period, then account rows in deterministic account-ID order. All old and new reversal paths must preserve this order to avoid lock inversion and deadlocks.
+
+
+### Reversal approval application flow — M1.2e-h
+
+- New reversal operations must use RequestReversalApprovalCommand, ApproveReversalApprovalCommand and ExecuteApprovedReversalCommand. Do not register or add callers for the deprecated unapproved ReverseJournalEntryCommand.
+- Commands never carry authoritative requester, approver or executor IDs. Resolve identity and concrete tenant/ledger/journal permission through ReversalAuthorizationPort.
+- ReversalAuthorizationPort and ReversalApprovalPolicyPort adapters must fail closed when verified Security context or a versioned Finance policy is unavailable.
+- The policy adapter, not the caller, chooses the policy version and bounded approval TTL. Request idempotency fingerprints bind the original journal fingerprint, accounting date, reason, requester and policy version.
+- Use the shared JournalEntryFingerprint domain contract in application and persistence code. Do not duplicate fingerprint serialization algorithms in adapters or services.
+- Execute only when the approval is APPROVED, the caller is the persisted approver, the original journal remains POSTED and its fingerprint is unchanged. The journal posting unit of work remains the sole owner of atomic consumption and financial writes.
+- Keep public reversal routes disabled until the real Security SPI adapter and versioned Finance policy adapter are implemented and verified.
