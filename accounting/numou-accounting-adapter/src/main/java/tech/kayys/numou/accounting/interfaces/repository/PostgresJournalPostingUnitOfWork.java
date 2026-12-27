@@ -11,12 +11,14 @@ import tech.kayys.numou.accounting.domain.identifier.AccountId;
 import tech.kayys.numou.accounting.domain.identifier.JournalEntryId;
 import tech.kayys.numou.accounting.domain.model.Account;
 import tech.kayys.numou.accounting.domain.model.JournalEntry;
+import tech.kayys.numou.accounting.domain.reversal.ReversalApprovalId;
 
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.*;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -334,6 +336,201 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
     }
 
+
+    @Override
+    public Uni<JournalEntryId> reverse(JournalEntry originalSnapshot, JournalEntry reversal,
+            List<OutboxEvent> outboxEvents, ReversalApprovalId approvalId, long expectedApprovalVersion,
+            String verifiedApproverPrincipalId, String idempotencyKey, String requestFingerprint) {
+        Objects.requireNonNull(originalSnapshot, "originalSnapshot");
+        Objects.requireNonNull(reversal, "reversal");
+        Objects.requireNonNull(outboxEvents, "outboxEvents");
+        Objects.requireNonNull(approvalId, "approvalId");
+        if (expectedApprovalVersion < 1 || verifiedApproverPrincipalId == null
+                || verifiedApproverPrincipalId.isBlank() || idempotencyKey == null || idempotencyKey.isBlank()
+                || requestFingerprint == null || !requestFingerprint.matches("[0-9a-f]{64}")) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "Approval version, verified approver, idempotency key and SHA-256 fingerprint are required"));
+        }
+        if (originalSnapshot.getStatus() != JournalEntry.EntryStatus.POSTED || originalSnapshot.isReversal()
+                || reversal.getStatus() != JournalEntry.EntryStatus.POSTED
+                || !originalSnapshot.id().equals(reversal.getReversalOfEntryId())
+                || !originalSnapshot.tenantId().equals(reversal.tenantId())
+                || !originalSnapshot.ledgerId().equals(reversal.ledgerId())) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "Reversal must link a POSTED original and remain in the same tenant/ledger"));
+        }
+        if (!requestFingerprint.equals(reversalFingerprint(reversal))) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "Request fingerprint does not match the canonical reversal payload"));
+        }
+        for (OutboxEvent event : outboxEvents) {
+            if (!reversal.tenantId().equals(event.tenantId()) || !reversal.ledgerId().equals(event.ledgerId())) {
+                return Uni.createFrom().failure(new IllegalArgumentException(
+                        "Outbox event scope must match the reversal tenant and ledger"));
+            }
+        }
+        return Uni.createFrom().item(() -> executeApprovedReverse(originalSnapshot, reversal,
+                List.copyOf(outboxEvents), approvalId, expectedApprovalVersion,
+                verifiedApproverPrincipalId, idempotencyKey, requestFingerprint))
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
+    }
+
+    private JournalEntryId executeApprovedReverse(JournalEntry originalSnapshot, JournalEntry reversal,
+            List<OutboxEvent> events, ReversalApprovalId approvalId, long expectedApprovalVersion,
+            String approverPrincipalId, String idempotencyKey, String requestFingerprint) {
+        try (Connection connection = dataSource.getConnection()) {
+            boolean autoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                JournalEntryId duplicate = reserveSourceIdentity(connection, reversal,
+                        "journal-reversal", idempotencyKey, requestFingerprint);
+                if (duplicate != null) {
+                    requireApprovalAlreadyConsumed(connection, reversal, approvalId, duplicate,
+                            expectedApprovalVersion, approverPrincipalId);
+                    connection.commit();
+                    return duplicate;
+                }
+
+                JournalEntry original = PostgresJournalEntryRepository.findByIdForUpdate(
+                        connection, reversal.tenantId(), reversal.ledgerId(), originalSnapshot.id())
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Original journal not found in tenant/ledger scope"));
+                if (original.getStatus() != JournalEntry.EntryStatus.POSTED || original.isReversal()) {
+                    throw new IllegalStateException("Only an original POSTED journal can be fully reversed");
+                }
+                String originalFingerprint = fingerprint(original);
+                if (!originalFingerprint.equals(fingerprint(originalSnapshot))) {
+                    throw new IllegalStateException("Original journal changed after reversal request was prepared");
+                }
+                if (hasFullReversal(connection, reversal, original.id())) {
+                    throw new IllegalStateException("Original journal already has a full reversal");
+                }
+
+                lockAndValidateApprovedRequest(connection, reversal, approvalId, expectedApprovalVersion,
+                        approverPrincipalId, originalFingerprint);
+                lockAndValidateReversalFiscalPeriod(connection, reversal);
+                applyLockedAccountBalances(connection, reversal);
+                PostgresJournalEntryRepository.saveWithinTransaction(connection, reversal);
+                for (OutboxEvent event : events) PostgresOutboxRepository.save(connection, event);
+                consumeApproval(connection, reversal, approvalId, expectedApprovalVersion, approverPrincipalId);
+                connection.commit();
+                return reversal.id();
+            } catch (Exception failure) {
+                try { connection.rollback(); } catch (SQLException rollback) { failure.addSuppressed(rollback); }
+                if (failure instanceof RuntimeException runtime) throw runtime;
+                throw new IllegalStateException("Atomic approved journal reversal failed", failure);
+            } finally {
+                try { connection.setAutoCommit(autoCommit); } catch (SQLException ignored) { }
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to execute atomic approved journal reversal transaction", exception);
+        }
+    }
+
+    private static void lockAndValidateApprovedRequest(Connection connection, JournalEntry reversal,
+            ReversalApprovalId approvalId, long expectedVersion, String approver, String originalFingerprint)
+            throws SQLException {
+        String sql = """
+            SELECT state, version, original_journal_id, original_journal_fingerprint,
+                   accounting_date, requester_principal_id, approver_principal_id, expires_at
+              FROM accounting.reversal_approval
+             WHERE tenant_id = ? AND ledger_id = ? AND id = ?
+             FOR UPDATE
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, reversal.tenantId().value());
+            statement.setString(2, reversal.ledgerId().value());
+            statement.setObject(3, approvalId.value());
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next()) throw new IllegalArgumentException("Approved reversal request not found in tenant/ledger scope");
+                if (!"APPROVED".equals(rows.getString("state"))) {
+                    throw new IllegalStateException("Only an APPROVED reversal request can be consumed");
+                }
+                if (rows.getLong("version") != expectedVersion) {
+                    throw new IllegalStateException("Reversal approval version changed; reload before retrying");
+                }
+                if (!reversal.getReversalOfEntryId().value().toString().equals(rows.getString("original_journal_id"))
+                        || !originalFingerprint.equals(rows.getString("original_journal_fingerprint").trim())) {
+                    throw new IllegalStateException("Approval is bound to a different or changed original journal");
+                }
+                LocalDate approvedDate = rows.getObject("accounting_date", LocalDate.class);
+                LocalDate reversalDate = LocalDate.ofInstant(reversal.getEntryDate(), ZoneOffset.UTC);
+                if (!reversalDate.equals(approvedDate)) {
+                    throw new IllegalStateException("Reversal accounting date differs from the approved date");
+                }
+                String requester = rows.getString("requester_principal_id");
+                String persistedApprover = rows.getString("approver_principal_id");
+                if (requester.equals(approver) || !approver.equals(persistedApprover)) {
+                    throw new SecurityException("Verified approver does not match the persisted maker-checker decision");
+                }
+                Timestamp expiresAt = rows.getTimestamp("expires_at");
+                if (expiresAt == null || !Instant.now().isBefore(expiresAt.toInstant())) {
+                    throw new IllegalStateException("Reversal approval has expired");
+                }
+            }
+        }
+    }
+
+    private static void consumeApproval(Connection connection, JournalEntry reversal,
+            ReversalApprovalId approvalId, long expectedVersion, String approver) throws SQLException {
+        Instant consumedAt = Instant.now();
+        String update = """
+            UPDATE accounting.reversal_approval
+               SET state = 'CONSUMED', consumed_by_reversal_id = ?, consumed_at = ?,
+                   version = version + 1, updated_at = CURRENT_TIMESTAMP
+             WHERE tenant_id = ? AND ledger_id = ? AND id = ?
+               AND state = 'APPROVED' AND version = ?
+            """;
+        try (PreparedStatement statement = connection.prepareStatement(update)) {
+            statement.setString(1, reversal.id().value().toString());
+            statement.setTimestamp(2, Timestamp.from(consumedAt));
+            statement.setString(3, reversal.tenantId().value());
+            statement.setString(4, reversal.ledgerId().value());
+            statement.setObject(5, approvalId.value());
+            statement.setLong(6, expectedVersion);
+            if (statement.executeUpdate() != 1) {
+                throw new IllegalStateException("Reversal approval consumption lost its optimistic-lock race");
+            }
+        }
+        try (PreparedStatement event = connection.prepareStatement("""
+                INSERT INTO accounting.reversal_approval_event
+                    (tenant_id, ledger_id, approval_id, sequence, event_type, actor_principal_id, occurred_at, details)
+                VALUES (?, ?, ?, ?, 'CONSUMED', ?, ?, ?)
+                """)) {
+            event.setString(1, reversal.tenantId().value());
+            event.setString(2, reversal.ledgerId().value());
+            event.setObject(3, approvalId.value());
+            event.setLong(4, expectedVersion + 1);
+            event.setString(5, approver);
+            event.setTimestamp(6, Timestamp.from(consumedAt));
+            event.setString(7, "Consumed by reversal " + reversal.id().value());
+            event.executeUpdate();
+        }
+    }
+
+    private static void requireApprovalAlreadyConsumed(Connection connection, JournalEntry reversal,
+            ReversalApprovalId approvalId, JournalEntryId canonicalReversalId, long expectedVersion,
+            String approver) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+                SELECT state, version, consumed_by_reversal_id, approver_principal_id
+                  FROM accounting.reversal_approval
+                 WHERE tenant_id = ? AND ledger_id = ? AND id = ?
+                 FOR UPDATE
+                """)) {
+            statement.setString(1, reversal.tenantId().value());
+            statement.setString(2, reversal.ledgerId().value());
+            statement.setObject(3, approvalId.value());
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next() || !"CONSUMED".equals(rows.getString("state"))
+                        || !canonicalReversalId.value().toString().equals(rows.getString("consumed_by_reversal_id"))
+                        || rows.getLong("version") != expectedVersion + 1
+                        || !approver.equals(rows.getString("approver_principal_id"))) {
+                    throw new IllegalStateException("Idempotent reversal replay is not backed by the same consumed approval");
+                }
+            }
+        }
+    }
+
     private JournalEntryId executeReverse(JournalEntry originalSnapshot, JournalEntry reversal,
             List<OutboxEvent> events, String idempotencyKey, String requestFingerprint) {
         try (Connection connection = dataSource.getConnection()) {
@@ -392,34 +589,6 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
             statement.setString(3, originalId.value().toString());
             try (ResultSet rows = statement.executeQuery()) {
                 return rows.next();
-            }
-        }
-    }
-
-    private void lockAndRequireOpenFiscalPeriod(Connection connection, JournalEntry reversal) throws SQLException {
-        LocalDate accountingDate = LocalDate.ofInstant(reversal.getEntryDate(), ZoneOffset.UTC);
-        String sql = """
-            SELECT period_name, status
-              FROM accounting.fiscal_period
-             WHERE tenant_id = ? AND ledger_id = ?
-               AND start_date <= ? AND end_date >= ?
-             ORDER BY start_date DESC
-             LIMIT 1
-             FOR UPDATE
-            """;
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, reversal.tenantId().value());
-            statement.setString(2, reversal.ledgerId().value());
-            statement.setObject(3, accountingDate);
-            statement.setObject(4, accountingDate);
-            try (ResultSet rows = statement.executeQuery()) {
-                if (!rows.next()) {
-                    throw new IllegalStateException("No fiscal period covers reversal accounting date " + accountingDate);
-                }
-                if (!"OPEN".equals(rows.getString("status"))) {
-                    throw new IllegalStateException("Cannot reverse into closed or locked fiscal period: "
-                            + rows.getString("period_name"));
-                }
             }
         }
     }

@@ -155,3 +155,20 @@ Explain ownership, behavior, data/event/API compatibility, security and tenant i
 - Never treat caller-provided `postedBy`, `submittedBy` or `approvedBy` strings as authenticated principal evidence.
 - A canonical journal posting must not bypass a required approval state. Straight-through posting requires a trusted, versioned policy decision; missing policy/Security integration fails closed.
 - Approval must be tenant/ledger scoped, enforce applicable separation of duties, and commit lifecycle/audit/outbox evidence atomically with the state transition.
+
+
+### Atomic reversal approval consumption — M1.2e-g
+
+- New application flows must use the approval-bound JournalPostingUnitOfWork.reverse overload. It must consume the scoped approved request in the same transaction as the reversal journal, account balances, source idempotency and outbox.
+- Lock and validate the original journal and approval in tenant/ledger scope. Revalidate the original fingerprint, approval fingerprint, approved accounting date, expected version, APPROVED state and expiry under the transaction.
+- The verified server-side approver principal must equal the approver persisted by the approval decision and must differ from the requester. A caller-supplied actor string is not authentication or authorization.
+- An exact reversal retry is valid only when the idempotency record resolves to the same reversal already recorded as CONSUMED by the same approval.
+- Append the CONSUMED lifecycle event and increment the approval version in the same transaction. Any journal, balance or outbox failure must roll back approval consumption and idempotency.
+- Legacy reversal overloads are deprecated for source compatibility only. Do not add new callers; migrate and remove all legacy call sites before enabling public reversal routes.
+- Public reversal routes remain disabled until verified Security context and policy authorization are wired at the application boundary and concurrency, replay, stale-version, expiry, wrong-principal and rollback tests pass.
+
+
+### Accounting domain classification ownership
+
+- Types referenced by core accounting aggregates belong in numou-accounting-domain, even when their semantics are introduced by an optional capability. Optional capabilities may provide policies, strategies and workflows over these types; the core domain must never depend on a capability artifact.
+- ShariaContractType is a domain-level journal classification. The Islamic-finance capability consumes it from the accounting domain and must not redeclare or own a duplicate.
