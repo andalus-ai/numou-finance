@@ -34,7 +34,7 @@ import java.util.UUID;
  * Principal identity is resolved only through ReversalAuthorizationPort; no command actor
  * field is accepted. Financial writes and approval consumption remain in the posting UOW.
  */
-public final class ReversalApprovalApplicationService {
+public class ReversalApprovalApplicationService {
     private final JournalEntryRepository journalEntries;
     private final ReversalApprovalRepository approvals;
     private final JournalPostingUnitOfWork postingUnitOfWork;
