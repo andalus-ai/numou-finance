@@ -12,6 +12,7 @@ import tech.kayys.numou.accounting.domain.identifier.JournalEntryId;
 import tech.kayys.numou.accounting.domain.model.Account;
 import tech.kayys.numou.accounting.domain.model.JournalEntry;
 import tech.kayys.numou.accounting.domain.reversal.ReversalApprovalId;
+import tech.kayys.numou.accounting.domain.reversal.JournalEntryFingerprint;
 
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
@@ -155,21 +156,13 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
     }
 
     private static String reversalFingerprint(JournalEntry reversal) {
-        StringBuilder value = new StringBuilder(fingerprint(reversal));
-        appendFingerprintField(value, reversal.getReversalOfEntryId().value().toString());
-        appendFingerprintField(value, reversal.getEntryDate().toString());
-        appendFingerprintField(value, Objects.toString(reversal.getReversedBy(), ""));
-        return sha256(value.toString());
+        return JournalEntryFingerprint.ofReversal(reversal);
     }
 
-    private static String sha256(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is unavailable", impossible);
-        }
+    private static String fingerprint(JournalEntry entry) {
+        return JournalEntryFingerprint.of(entry);
     }
+
 
     private JournalEntryId executeCommit(JournalEntry entry, List<OutboxEvent> events,
                                          String sourceType, String sourceId) {
