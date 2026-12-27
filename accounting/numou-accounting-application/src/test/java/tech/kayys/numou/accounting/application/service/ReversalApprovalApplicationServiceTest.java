@@ -71,6 +71,15 @@ class ReversalApprovalApplicationServiceTest {
         assertEquals("checker-1", approved.approval().approverPrincipalId());
         assertEquals(1, approved.version());
 
+        ReversalAuthorizationPort wrongExecutor = (action, tenant, ledger, journalId) ->
+                Uni.createFrom().item(new AuthorizedReversalActor("different-principal", tenant, ledger));
+        ReversalApprovalApplicationService unauthorizedExecutor = new ReversalApprovalApplicationService(
+                journals, approvals, unitOfWork, wrongExecutor, policy, Clock.fixed(NOW, ZoneOffset.UTC));
+        assertThrows(RuntimeException.class, () -> unauthorizedExecutor.execute(
+                new ExecuteApprovedReversalCommand(approved.approval().id(), TENANT, LEDGER,
+                        approved.version(), "wrong-executor-key")).await().indefinitely());
+        assertNull(unitOfWork.approvalId, "unauthorized execution must not reach the posting unit of work");
+
         JournalEntryId reversalId = service.execute(new ExecuteApprovedReversalCommand(
                 approved.approval().id(), TENANT, LEDGER, approved.version(), "execute-reversal-1"))
                 .await().indefinitely();
