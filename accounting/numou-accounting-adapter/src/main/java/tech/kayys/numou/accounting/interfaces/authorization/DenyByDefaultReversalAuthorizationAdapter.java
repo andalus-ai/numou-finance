@@ -10,7 +10,7 @@ import tech.kayys.numou.accounting.domain.multitenancy.TenantRef;
 
 /** Fails closed until Finance composes the published Numou Security SPI. */
 @ApplicationScoped
-public final class DenyByDefaultReversalAuthorizationAdapter implements ReversalAuthorizationPort {
+public class DenyByDefaultReversalAuthorizationAdapter implements ReversalAuthorizationPort {
     @Override
     public Uni<AuthorizedReversalActor> authorize(
             Action action, TenantRef tenantId, LedgerId ledgerId, JournalEntryId originalJournalId) {
