@@ -9,6 +9,8 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReportingBasisResolverTest {
+    private static final LocalDate START_2020 = LocalDate.of(2020, 1, 1);
+    private static final LocalDate START_2025 = LocalDate.of(2025, 1, 1);
     private static final LocalDate START_2026 = LocalDate.of(2026, 1, 1);
     private static final LocalDate START_2027 = LocalDate.of(2027, 1, 1);
 
