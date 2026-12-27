@@ -550,7 +550,7 @@ public final class PostgresJournalPostingUnitOfWork implements JournalPostingUni
                     throw new IllegalStateException("Original journal already has a full reversal");
                 }
 
-                lockAndRequireOpenFiscalPeriod(connection, reversal);
+                lockAndValidateReversalFiscalPeriod(connection, reversal);
                 applyLockedAccountBalances(connection, reversal);
                 PostgresJournalEntryRepository.saveWithinTransaction(connection, reversal);
                 for (OutboxEvent event : events) PostgresOutboxRepository.save(connection, event);
