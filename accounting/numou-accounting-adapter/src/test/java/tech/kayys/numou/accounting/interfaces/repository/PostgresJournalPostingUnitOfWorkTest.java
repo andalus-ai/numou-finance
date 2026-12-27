@@ -607,6 +607,16 @@ class PostgresJournalPostingUnitOfWorkTest {
 
         JournalEntry reversal = createReversal(original, date, "checker-1", "Approved correction");
         OutboxEvent event = reversalEvent(tenant, ledger, original.id(), reversal.id());
+        assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal, List.of(event),
+                approval.id(), approved.version(), "untrusted-actor", "approved-reversal-wrong-actor",
+                reversalFingerprintForTest(reversal)).await().indefinitely());
+        assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal, List.of(event),
+                approval.id(), approved.version() - 1, "checker-1", "approved-reversal-stale-version",
+                reversalFingerprintForTest(reversal)).await().indefinitely());
+        assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal, List.of(event),
+                ReversalApprovalId.generate(), approved.version(), "checker-1", "approved-reversal-wrong-scope",
+                reversalFingerprintForTest(reversal)).await().indefinitely());
+
         JournalEntryId result = unitOfWork.reverse(original, reversal, List.of(event), approval.id(),
                 approved.version(), "checker-1", "approved-reversal-1", reversalFingerprintForTest(reversal))
                 .await().indefinitely();
@@ -620,6 +630,16 @@ class PostgresJournalPostingUnitOfWorkTest {
                 journals.findById(tenant, ledger, original.id()).await().indefinitely().orElseThrow().getStatus());
         assertEquals(1, countReversals(tenant, ledger, original.id()));
         assertEquals(1, countOutboxEvents(tenant, ledger, "JournalEntryReversed"));
+        assertEquals(0, new BigDecimal("0.00").compareTo(accounts.findById(tenant, ledger, cash.id())
+                .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
+        assertEquals(0, new BigDecimal("0.00").compareTo(accounts.findById(tenant, ledger, revenue.id())
+                .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
+        JournalEntryId replay = unitOfWork.reverse(original, reversal, List.of(event), approval.id(),
+                approved.version(), "checker-1", "approved-reversal-1", reversalFingerprintForTest(reversal))
+                .await().indefinitely();
+        assertEquals(reversal.id(), replay);
+        assertEquals(1, countOutboxEvents(tenant, ledger, "JournalEntryReversed"),
+                "an exact replay must not publish a second reversal event");
         try (var connection = dataSource.getConnection();
              var query = connection.prepareStatement("""
                  SELECT COUNT(*) FROM accounting.reversal_approval_event
@@ -635,6 +655,81 @@ class PostgresJournalPostingUnitOfWorkTest {
                 assertEquals(1, rows.getInt(1));
             }
         }
+    }
+
+
+    @Test
+    void concurrentAttemptsConsumeOneApprovalAndPostExactlyOneReversal() throws Exception {
+        TenantRef tenant = TenantRef.of("tenant-approved-reversal-concurrent");
+        LedgerId ledger = LedgerId.of("primary");
+        java.time.LocalDate date = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        insertOpenPeriod(tenant, ledger, date);
+        Account cash = account(tenant, ledger, AccountType.ASSET, "1000");
+        Account revenue = account(tenant, ledger, AccountType.REVENUE, "4000");
+        accounts.save(cash).await().indefinitely();
+        accounts.save(revenue).await().indefinitely();
+
+        JournalEntry original = postedEntry(tenant, ledger, cash.id(), revenue.id());
+        unitOfWork.commit(original, List.of(), "invoice", "invoice-approved-concurrent")
+                .await().indefinitely();
+        Instant requestedAt = Instant.now();
+        ReversalApproval approval = ReversalApproval.request(
+                ReversalApprovalId.generate(), tenant, ledger, original.id(), fingerprintForTest(original),
+                date, "Concurrent consumption", "maker-concurrent", "reversal-policy-v1",
+                requestedAt, requestedAt.plusSeconds(900));
+        approval.approve("checker-concurrent", requestedAt.plusSeconds(1));
+        PostgresReversalApprovalRepository approvals = new PostgresReversalApprovalRepository(dataSource);
+        approvals.create(approval, "approval-request-concurrent", "c".repeat(64)).await().indefinitely();
+        var approved = approvals.update(approval, 0, "checker-concurrent", "Independent approval")
+                .await().indefinitely();
+
+        JournalEntry firstReversal = createReversal(original, date, "checker-concurrent", "Concurrent correction");
+        JournalEntry secondReversal = createReversal(original, date, "checker-concurrent", "Concurrent correction");
+        OutboxEvent firstEvent = reversalEvent(tenant, ledger, original.id(), firstReversal.id());
+        OutboxEvent secondEvent = reversalEvent(tenant, ledger, original.id(), secondReversal.id());
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<JournalEntryId> first = executor.submit(() -> {
+                ready.countDown();
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return unitOfWork.reverse(original, firstReversal, List.of(firstEvent), approval.id(),
+                        approved.version(), "checker-concurrent", "approved-reversal-concurrent-1",
+                        reversalFingerprintForTest(firstReversal)).await().indefinitely();
+            });
+            Future<JournalEntryId> second = executor.submit(() -> {
+                ready.countDown();
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return unitOfWork.reverse(original, secondReversal, List.of(secondEvent), approval.id(),
+                        approved.version(), "checker-concurrent", "approved-reversal-concurrent-2",
+                        reversalFingerprintForTest(secondReversal)).await().indefinitely();
+            });
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            int successes = 0;
+            JournalEntryId canonical = null;
+            for (Future<JournalEntryId> attempt : List.of(first, second)) {
+                try {
+                    canonical = attempt.get(20, TimeUnit.SECONDS);
+                    successes++;
+                } catch (java.util.concurrent.ExecutionException expectedRaceLoss) {
+                    assertNotNull(expectedRaceLoss.getCause());
+                }
+            }
+            assertEquals(1, successes, "only one attempt may consume an approval");
+            assertNotNull(canonical);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        var consumed = approvals.findById(tenant, ledger, approval.id()).await().indefinitely().orElseThrow();
+        assertEquals(ReversalApproval.State.CONSUMED, consumed.approval().state());
+        assertEquals(2, consumed.version());
+        assertEquals(1, countReversals(tenant, ledger, original.id()));
+        assertEquals(1, countOutboxEvents(tenant, ledger, "JournalEntryReversed"));
+        assertEquals(1, countIdempotency(tenant, ledger, "journal-reversal", "approved-reversal-concurrent-1")
+                + countIdempotency(tenant, ledger, "journal-reversal", "approved-reversal-concurrent-2"));
     }
 
     @Test
