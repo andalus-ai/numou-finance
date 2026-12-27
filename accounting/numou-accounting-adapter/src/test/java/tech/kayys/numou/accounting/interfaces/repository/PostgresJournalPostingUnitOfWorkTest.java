@@ -257,9 +257,9 @@ class PostgresJournalPostingUnitOfWorkTest {
         java.time.LocalDate date = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         JournalEntry reversal = createReversal(original, date, "admin", "No fiscal period");
 
+        OutboxEvent event = reversalEvent(tenant, ledger, original.id(), reversal.id());
         assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal,
-                List.of(reversalEvent(tenant, ledger, original.id(), reversal.id())),
-                "reverse-no-period", "e".repeat(64)).await().indefinitely());
+                List.of(event), "reverse-no-period", "e".repeat(64)).await().indefinitely());
 
         assertEquals(JournalEntry.EntryStatus.POSTED,
                 journals.findById(tenant, ledger, original.id()).await().indefinitely().orElseThrow().getStatus());
