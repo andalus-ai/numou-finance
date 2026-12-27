@@ -9,8 +9,8 @@ This milestone adds an approval-bound journal posting unit-of-work reverse contr
 The approval-backed path:
 
 1. Requires a posted original snapshot, a posted reversal linked to that original, a scoped approval ID, expected approval version, verified approver principal ID, idempotency key and canonical reversal fingerprint.
-2. Reserves the tenant/ledger-scoped journal-reversal idempotency identity. Exact replay is accepted only when the same approval is already CONSUMED by the canonical reversal ID.
-3. Locks and reloads the original journal in tenant/ledger scope; it must still be POSTED and its fingerprint must match the approval and caller snapshot.
+2. Locks and reloads the original journal in tenant/ledger scope; it must still be POSTED and its fingerprint must match the approval and caller snapshot.
+3. Reserves the tenant/ledger-scoped journal-reversal idempotency identity. Exact replay is accepted only when the same approval is already CONSUMED by the canonical reversal ID.
 4. Locks the approval row in the same tenant/ledger scope and verifies APPROVED state, expected version, original journal binding, approved accounting date, non-expiry, requester/approver separation and equality between the verified principal and persisted approver.
 5. Requires an existing OPEN fiscal period, locks affected accounts deterministically, and writes balances, reversal journal and outbox events.
 6. Changes the approval snapshot to CONSUMED, links the canonical reversal ID, increments the version and appends the CONSUMED lifecycle event.

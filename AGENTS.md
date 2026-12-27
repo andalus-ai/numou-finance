@@ -172,3 +172,6 @@ Explain ownership, behavior, data/event/API compatibility, security and tenant i
 
 - Types referenced by core accounting aggregates belong in numou-accounting-domain, even when their semantics are introduced by an optional capability. Optional capabilities may provide policies, strategies and workflows over these types; the core domain must never depend on a capability artifact.
 - ShariaContractType is a domain-level journal classification. The Islamic-finance capability consumes it from the accounting domain and must not redeclare or own a duplicate.
+
+
+- Reversal database lock order is global: lock the original journal first, then reserve/lock the idempotency identity, then lock the approval, then fiscal period, then account rows in deterministic account-ID order. All old and new reversal paths must preserve this order to avoid lock inversion and deadlocks.
