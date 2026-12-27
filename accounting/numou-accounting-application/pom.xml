@@ -11,6 +11,18 @@
     </parent>
     <artifactId>numou-accounting-application</artifactId>
     <dependencies>
+        <!-- Application services use CDI annotations for runtime composition,
+             but depend only on the Jakarta APIs (not a Quarkus runtime extension). -->
+        <dependency>
+            <groupId>jakarta.enterprise</groupId>
+            <artifactId>jakarta.enterprise.cdi-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.inject</groupId>
+            <artifactId>jakarta.inject-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>tech.kayys.numou</groupId>
             <artifactId>numou-accounting-domain</artifactId>
