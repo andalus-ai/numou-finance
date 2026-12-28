@@ -18,7 +18,7 @@ These rules complement the [Numou Core contributor guidelines](https://github.co
 - Budget is owned by the separate `andalus-ai/numou-budget` repository. Finance may consume versioned budget references, authorization outcomes and commitment references through public contracts; Finance must not implement or persist budget plans, allocations, commitments, controls, forecasts, balances or availability decisions. It does not execute procurement or spend.
 - Treasury owns liquidity, cash positioning and treasury operations.
 - Tax owns tax calculation/filing contracts; tax rules must be effective-dated and jurisdiction-aware.
-- Syirkah finance owns financial agreement terms, allocation, profit distribution, loss/liability settlement and accounting integration. Preserve contract revisions and settlement replay safety.
+- The target `andalus-ai/numou-syirkah` capability owns Sharia-specific Syirkah agreement terms, allocation, profit distribution, partner subledger and liability decisions. Finance owns general-ledger posting, payment execution and external settlement rails. The current `syirkah/` and Accounting Islamic modules are transitional source implementations; do not add new duplicate Syirkah domain behavior to Finance. Preserve contract revisions, tenant scope and settlement replay safety during extraction.
 - Source capabilities own source facts (orders, procurement, bookings, delivery, workforce eligibility); Finance consumes stable references and owns the financial consequence.
 
 ### M1 boundary decisions — mandatory
