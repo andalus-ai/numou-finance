@@ -11,7 +11,7 @@ Finance owns:
 - Wallet: financial accounts, holds, immutable movements, balance policy and reconciliation.
 - Billing and receivables/payables: invoices, obligations, allocation, collection and settlement scheduling.
 - Treasury, tax, subscription finance and settlement.
-- Syirkah finance: contract-linked financial calculations, profit distribution, liability settlement and accounting integration.
+- Syirkah integration: tenant/ledger-scoped journal posting, accounting close and payment execution contracts consumed by the separate `numou-syirkah` capability. The current `syirkah/` source family is transitional and will be consolidated into that repository after source, consumer and data migration gates pass.
 
 Finance does not own Budget, commerce orders, procurement facts, customer/person identity, tenant lifecycle, authentication policy or source-domain earning eligibility.
 
@@ -34,7 +34,7 @@ Finance does not own Budget, commerce orders, procurement facts, customer/person
 | `payment/` | Payment contracts, orchestration, processors and persistence adapters |
 | `wallet/` | Wallet SPI, domain, application and adapters |
 | `billing/` | Billing core and industry extensions |
-| `syirkah/` | Syirkah finance domain, application and adapters |
+| `syirkah/` | Transitional Syirkah source implementation pending consolidation into `andalus-ai/numou-syirkah`; Finance retains Accounting posting and payment execution contracts |
 | `tax/` | Tax capability |
 | `subscription/` | Subscription lifecycle and finance integration |
 | `common/` | Finance-owned shared capabilities only; not a second Foundation |
