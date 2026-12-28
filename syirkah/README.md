@@ -58,12 +58,9 @@ Implements syirkah accounting per *hukum muamalah* on top of numou (DDD + hexago
 
 ## Relation to the accounting module's syirkah front end
 
-`numou-accounting-*` already provides contract versions with an approval lifecycle, business results, calculation
-snapshots, a REST API and Postgres tables. This module is the **ledger behind it** (capital accounts, retained profit,
-distribution, revision, correction, liquidation, journals). `adapter.bridge.BusinessResultBridge` is the seam: it maps a
-`SyirkahBusinessResult` to a `ClosePeriod` command with deterministic UUIDs (syirkah, partner, close), so one business
-result can only ever close one period and retries are safe. The ledger's own contract (capital, witnesses, ijab-qabul) is
-still opened with `Commands.Open`; the front end's contract versions do not carry that data yet.
+The Accounting tree contains an earlier Syirkah schema family (`V10`–`V13`), Islamic Finance domain types, and a generic close-cycle orchestrator. In the inspected source tree, `IslamicFinanceResource` exposes Sukuk and Zakat routes only; no dedicated Syirkah REST resource or concrete `SyirkahCloseOperations` adapter was found. `FinancialCloseService` currently keeps close cycles in memory. Treat the V10–V13 tables as schema presence until a durable repository/DAO and runtime wiring are verified.
+
+This module currently contains the richer partner subledger (capital accounts, retained profit, distribution, revision, correction, liquidation and journal integration). `adapter.bridge.BusinessResultBridge` maps `SyirkahBusinessResult` to a `ClosePeriod` command with deterministic identifiers. It currently does not pass the Islamic Finance `SyirkahCalculationSnapshot`, contract version or evidence reference through to the ledger; see the [source ownership audit](../docs/architecture/SYIRKAH-ISLAMIC-FINANCE-OWNERSHIP-AUDIT.md) for the extraction and compatibility plan.
 
 ## PostgreSQL persistence
 
