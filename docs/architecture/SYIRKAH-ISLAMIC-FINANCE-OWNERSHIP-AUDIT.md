@@ -50,7 +50,7 @@ The older Accounting tree also contains:
 - Migrations `V10__syirkah_accounting.sql` through `V13__syirkah_mufawadah_type.sql`, defining contract/version, party, business result, calculation snapshot, distribution obligation, settlement and audit tables.
 - The close orchestrator requires durable operation references and a posted journal reference before completing the distribution task.
 
-These artifacts are a historical/parallel implementation surface. Their active consumers and persistence adapters must be inventoried before any deprecation or migration.
+These artifacts are a partial historical/parallel implementation surface, not proof of a complete Accounting-side Syirkah application. The inspected `IslamicFinanceResource` exposes Sukuk and Zakat routes only; no Syirkah-specific REST resource was found. `SyirkahCloseOperations` is a port and no concrete implementation was found in the inspected source tree. `FinancialCloseService` stores close cycles in a `ConcurrentHashMap`, so its close orchestration is in-memory. V10–V13 establish schema, but a matching active Syirkah repository/DAO adapter was not found by the source-tree inventory. Verify generic class names and runtime wiring before concluding that no implementation exists.
 
 ## 3. Dependency finding and correction
 
@@ -154,7 +154,7 @@ These use tenant RLS, append-only triggers for historical records, hash-chain ch
 
 The schemas use different tenant/company key conventions and different aggregate identities. Do not merge or rename tables based on their shared `syirkah_*` prefix. Before migration, map each table to its repository, adapter, active consumers, retention policy, unique constraints, row-level security, and migration ownership.
 
-The current repository tree does not make the active Accounting-side persistence adapter for these older tables obvious by Syirkah-specific filename. The implementation-status document claims application and persistence behavior; verify generic repository/DAO names and actual runtime wiring before treating that claim as confirmed.
+The current repository tree does not expose an Accounting-side Syirkah repository/DAO adapter. The application has only the generic close orchestrator and its port; the REST resource named `IslamicFinanceResource` serves Sukuk and Zakat, not Syirkah. `FinancialCloseService` is in-memory. The implementation-status document claims application/persistence behavior, so verify generic repository/DAO names and actual runtime wiring before treating those claims as implemented. Until then, classify V10–V13 as schema presence, not verified durable application persistence.
 
 ## 7. Documentation corrections made on this branch
 
