@@ -32,15 +32,15 @@ Posted journal entries are immutable. Corrections must create linked reversal or
 
 The repository currently contains a dedicated `numou-accounting-islamic` capability module with Islamic contract and Syirkah domain types. Preserve that capability boundary.
 
-- Islamic contract terms, profit/loss allocation rules and calculation snapshots belong to the Islamic Finance capability.
-- Accounting remains the owner of ledger accounts, journal posting, fiscal periods and financial statements.
-- Islamic Finance requests accounting effects through stable Accounting application ports; it must not implement a parallel ledger.
+- Syirkah-specific agreement/akad terms, profit/loss allocation and immutable calculation snapshots are being consolidated into the separate `numou-syirkah` capability. The current `numou-accounting-islamic` Syirkah types are transitional source material, not a second permanent owner.
+- Accounting remains the owner of general-ledger accounts, journal posting, fiscal periods and financial statements.
+- `numou-syirkah` requests accounting effects through stable Finance Accounting application contracts; it must not implement a parallel general ledger or payment rail.
 - Conventional accounting must not depend on Islamic-specific implementation classes.
 - Shared generic accounting primitives may be consumed by Islamic Finance, but Islamic-specific policies must not leak into the neutral ledger model.
 - Contract versions, effective dates, calculation inputs, rounding decisions, approvals and distribution settlements must remain reproducible and auditable.
 - A sharia policy or interpretation must be explicitly versioned/configured; do not hard-code one interpretation as a universal rule.
 
-The existing location under `accounting/accounting-capabilities/numou-accounting-islamic` is a packaging detail, not permission for conventional Accounting Domain code to depend on Islamic-specific implementation. **Current source inspection (2026-12-28):** `accounting/numou-accounting-domain/pom.xml` declares Foundation and Accounting Multitenancy dependencies, but no Islamic Finance dependency. The Islamic Finance module depends on Foundation and Accounting Domain, which is the intended domain dependency direction. A separate concrete gap was found in `syirkah/numou-syirkah-adapter`: `BusinessResultBridge` imports `SyirkahBusinessResult` from `numou-accounting-islamic`, while the adapter POM did not declare that artifact. The adapter must declare this direct dependency because it is the composition seam that consumes the Islamic Finance result contract. Do not add Islamic dependencies to Accounting Domain. The adapter dependency is being corrected in the Syirkah integration branch; verify the complete reactor and tests before accepting it.
+The existing location under `accounting/accounting-capabilities/numou-accounting-islamic` is transitional packaging, not permission for conventional Accounting Domain code to depend on Islamic-specific implementation. **Current source inspection (2026-12-28):** `accounting/numou-accounting-domain/pom.xml` declares Foundation and Accounting Multitenancy dependencies, but no Islamic Finance dependency. The Islamic Finance module depends on Foundation and Accounting Domain, which is the intended domain dependency direction. A separate concrete gap was found in `syirkah/numou-syirkah-adapter`: `BusinessResultBridge` imports `SyirkahBusinessResult` from `numou-accounting-islamic`, while the adapter POM did not declare that artifact. The adapter must declare this direct dependency because it is the composition seam that consumes the Islamic Finance result contract. Do not add Islamic dependencies to Accounting Domain. The adapter dependency is being corrected in the Syirkah integration branch; verify the complete reactor and tests before accepting it.
 
 ## 4. Treasury versus Accounting Treasury
 
@@ -128,7 +128,7 @@ Domain modules depend only on neutral domain primitives and other explicitly app
 
 - [ ] Dependency graph for Accounting Domain, Islamic Finance, Multitenancy, Tax, Treasury and Document is recorded from actual POMs and source imports.
 - [ ] No duplicate Money implementation exists in Finance.
-- [ ] Islamic Finance uses Accounting application contracts for ledger effects; conventional Accounting Domain does not require Islamic implementation types. The Syirkah adapter explicitly declares its direct dependency on the Islamic Finance result contract, and the complete reactor compiles without undeclared imports.
+- [ ] The existing Syirkah source models are reconciled and consolidated into the existing `numou-syirkah` target; Finance owns only general-ledger posting and payment execution contracts. Conventional Accounting Domain does not require Syirkah-specific implementation types. Any interim source bridge declares direct dependencies explicitly and is removed or relocated during extraction.
 - [ ] Enterprise treasury aggregates have one authoritative owner; Accounting Treasury is limited to accounting integration. Cash-drawer/till sessions remain a distinct capability with an explicit owner.
 - [ ] Tax calculation/policy has one authoritative owner; Accounting Tax is limited to accounting classification and posting integration.
 - [ ] Document remains a separate capability with a versioned public integration contract.
