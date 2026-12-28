@@ -30,6 +30,12 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <!-- The bridge consumes the Islamic Finance business-result contract. -->
+            <groupId>tech.kayys.numou</groupId>
+            <artifactId>numou-accounting-islamic</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <!-- integration test only (SYIRKAH_PG_URL); the adapter itself depends on java.sql alone -->
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
