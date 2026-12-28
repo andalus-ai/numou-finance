@@ -7,15 +7,14 @@
 
 ## 1. Executive decision
 
-Keep both existing module families in `numou-finance` for now, but give them distinct responsibilities:
+Keep both existing module families in `numou-finance` as the current source of truth until a verified extraction. The already-created `andalus-ai/numou-syirkah` repository is the intended target for the Syirkah bounded context; it must receive one reconciled implementation, not a duplicate copy. The source modules have distinct responsibilities that need to be consolidated before transfer:
 
-- **Islamic Finance domain** owns approved Syirkah agreement terms, versioned policy references, profit/loss calculation rules and immutable calculation snapshots.
-- **Syirkah ledger** owns the financial position ledger: partner capital movements, close application, retained/distributed profit movements, liability movements, corrections, liquidation and replay-safe financial history.
-- **Accounting** owns journal entries, posting, ledgers and fiscal periods. Syirkah requests posting through an Accounting port; it must not maintain a competing general ledger.
+- **Target `numou-syirkah`** owns Sharia-specific Syirkah agreement/akad lifecycle, approved terms, policy references, profit/loss calculation, immutable calculation snapshots, partner capital subledger, distribution entitlements, liability decisions, corrections and liquidation history.
+- **`numou-finance`** owns the general ledger, journal entries, accounting periods, posting, payment execution, wallet, billing and external settlement rails. Syirkah requests journal posting and cash/payment execution through Finance contracts; it must not implement a competing general ledger or payment rail.
 - **Partnership** owns generic party participation and collaboration lifecycle. Finance consumes stable party/partnership references; it does not become the identity or generic partnership registry.
 - **Business Closing** owns generic close orchestration and period governance. Finance/Syirkah owns the financial result and ledger consequences of a close.
 
-Do not create a second standalone `numou-syirkah` repository or delete either existing module. The overlap must be resolved through a compatibility-preserving contract and persistence migration.
+Do not create another Syirkah repository or copy either source family unchanged. Consolidate the two existing Finance models into the existing `numou-syirkah` target through a compatibility-preserving contract and persistence migration. Keep the Finance source modules active until target builds, consumer migration, data reconciliation and rollback gates pass.
 
 ## 2. Observed Maven structure
 
@@ -85,13 +84,13 @@ This creates several risks:
 
 A deterministic ID prevents duplicate identity creation; it does not prove that the two calculations or contract versions are semantically identical.
 
-## 5. Canonical target contract
+## 5. Canonical target contract for `numou-syirkah`
 
-Do this in stages; preserve all existing records and public APIs during transition.
+Do this in stages; preserve all existing records and public APIs during transition. The target is the existing `andalus-ai/numou-syirkah` repository, not a new repository and not a copy of the Finance reactor.
 
 ### 5.1 Canonical agreement and calculation
 
-Islamic Finance should provide an immutable approved result contract containing at least:
+The target `numou-syirkah` repository should consolidate the Islamic Finance agreement/calculation model into its canonical Syirkah domain and expose an immutable approved result contract containing at least:
 
 - tenant/company and canonical agreement/contract reference;
 - contract version and effective period;
@@ -104,9 +103,9 @@ Islamic Finance should provide an immutable approved result contract containing 
 
 The existing `SyirkahCalculationSnapshot` is a strong domain artifact, but durable application persistence, approval and retrieval must be confirmed against the active source tree before it is treated as the production contract.
 
-### 5.2 Ledger application
+### 5.2 Syirkah partner subledger application
 
-Syirkah ledger should accept the approved calculation snapshot/reference and:
+The target Syirkah capability should apply the approved calculation snapshot/reference to its partner subledger and:
 
 - validate tenant, agreement, contract version, currency, period and content hash;
 - bind the close to the immutable calculation ID/hash and evidence references;
@@ -117,9 +116,9 @@ Syirkah ledger should accept the approved calculation snapshot/reference and:
 
 The ledger may retain an immutable terms snapshot for historical verification, but should not independently own a second mutable authoritative agreement or a second Sharia calculation policy. A migration adapter may continue to interpret legacy ledger contracts until all records and consumers are reconciled.
 
-### 5.3 Accounting and payment
+### 5.3 Finance accounting and payment integration
 
-- Accounting posting remains behind a single tenant/ledger-scoped transactional posting use case.
+- Accounting posting remains behind a single tenant/ledger-scoped transactional posting use case in `numou-finance`.
 - A calculated allocation is not a journal, receivable or payment.
 - Distribution approval, journal posting and external cash/payment settlement are distinct states and must have separate durable references.
 - No REST endpoint should report distribution as paid merely because an allocation or journal was approved.
@@ -159,7 +158,7 @@ The current repository tree does not make the active Accounting-side persistence
 
 ## 7. Documentation corrections made on this branch
 
-- Declared the missing direct Islamic Finance dependency in `numou-syirkah-adapter`.
+- Declared the missing direct Islamic Finance dependency in the current Finance source adapter as an interim source-build correction; this dependency is expected to disappear from the Finance reactor when the consolidated Syirkah target consumes the approved Finance contracts.
 - Corrected the Syirkah README's stale statement that no JDBC repository exists; it now distinguishes plain JDBC from Panache and clearly states that current integration tests still require a fresh run.
 - Corrected stale claims about unsupported historical close correction, asset-by-asset liquidation and in-memory-only approvals.
 - Corrected the Finance boundary document: the actual current POM direction is Islamic Finance → Accounting Domain; the concrete undeclared dependency is Syirkah Adapter → Islamic Finance.
@@ -173,7 +172,7 @@ The current repository tree does not make the active Accounting-side persistence
 5. Trace all Accounting-side generic persistence/repository classes and consumers of the V10–V13 tables.
 6. Add a bridge regression test that proves contract version, policy version, calculation hash and evidence references survive into the ledger close.
 7. Design an idempotent, tenant/company-aware reconciliation/migration report between the legacy Accounting tables and the Syirkah ledger tables.
-8. Only after the above, propose removal/deprecation of duplicate contract and calculation ownership.
+8. Only after the above, extract the consolidated Syirkah domain/application/persistence/API to the existing `numou-syirkah` repository, then deprecate the duplicate Finance source modules after consumer and data migration acceptance.
 
 ## 9. Sharia review boundary
 
