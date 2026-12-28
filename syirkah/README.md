@@ -33,7 +33,7 @@ Implements syirkah accounting per *hukum muamalah* on top of numou (DDD + hexago
 
 ## Governance (maker-checker)
 
-`GovernedSyirkahService` puts four-eyes control on the irreversible operations — akad revision, close correction, start of liquidation and liquidation. A maker proposes; a different checker approves (which executes the exact stored command, once) or rejects with a reason. A failed execution leaves the request pending. Routine operations (close, distribute, settle) stay on `SyirkahApplicationService`. Authentication/authorization of the maker and checker identities is the caller's responsibility; `ApprovalPort` is tenant-scoped and has an in-memory adapter (no SQL table yet).
+`GovernedSyirkahService` puts four-eyes control on the irreversible operations — akad revision, close correction, start of liquidation and liquidation. A maker proposes; a different checker approves (which executes the exact stored command, once) or rejects with a reason. A failed execution leaves the request pending. Routine operations (close, distribute, settle) stay on `SyirkahApplicationService`. Authentication/authorization of the maker and checker identities is the caller's responsibility; `ApprovalPort` has in-memory and JDBC implementations. JDBC approval state is stored in `syirkah_ledger_approval` by `V20261023_02__syirkah_governance_outbox.sql` with tenant RLS and immutable decided payloads.
 
 ## Testing
 
@@ -51,9 +51,9 @@ Implements syirkah accounting per *hukum muamalah* on top of numou (DDD + hexago
 
 ## Known limits (be aware before production)
 
-* No JDBC/Panache repository yet: only the schema (`V20261023_01`, tables prefixed `syirkah_ledger_` so they coexist with the accounting module's own `syirkah_*` tables; verified on PostgreSQL 16 as a non-superuser) and the in-memory adapter. A repository maps `Syirkah.Snapshot` ⇄ tables; contracts/closes are stored as JSONB.
-* Correcting an older (non-latest) close is intentionally unsupported; close the current period with an adjusting result instead.
-* Liquidation treats all assets as already converted to cash (`LiquidationInput`); asset-by-asset sale/syuf'ah bookkeeping is out of scope.
+* No Panache repository is provided. A plain-JDBC `JdbcSyirkahRepository` and `JdbcUnitOfWork` are present alongside the in-memory reference adapter. The adapter persists `Syirkah.Snapshot` to the `syirkah_ledger_*` tables using the listed Flyway migrations; PostgreSQL integration tests are conditional on `SYIRKAH_PG_URL`, `SYIRKAH_PG_USER` and `SYIRKAH_PG_PASSWORD`. The presence of these adapters and migrations is not a claim that the current repository head has passed a fresh PostgreSQL integration run.
+* Historical close correction is supported by `Syirkah.correctClose(target, replacementIds, …)`: it reverses and replays the effective close sequence from the target forward. It remains restricted after an akad revision or liability settlement, and paid distributions are represented through overpayment liabilities rather than silently reversed cash.
+* Asset-by-asset liquidation is supported through `LiquidationInput.fromSales(...)`, including per-asset buyer and hak syuf'ah evidence. The caller remains responsible for supplying truthful sale proceeds and debt evidence; the module does not execute asset sales or cash transfers.
 * Mufawadhah conditions follow the Hanafi rule (equal capital and work); other madhhab variants would need a policy switch.
 
 ## Relation to the accounting module's syirkah front end
