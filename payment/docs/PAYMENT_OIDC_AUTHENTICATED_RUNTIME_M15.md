@@ -51,3 +51,8 @@ The test validates the real HTTP filter and adapter composition, not production 
 The Finance repository's full Maven verify currently fails before payment modules are reached, in `numou-accounting-adapter` test compilation. `PostgresJournalPostingUnitOfWorkTest` references unresolved `fingerprintForTest(...)` and `reversalFingerprintForTest(...)` helpers. This unrelated reactor failure prevents the PR workflow from proving the new OIDC/Testcontainers suite. The payment module must still pass in CI after that blocker is resolved.
 
 No local Maven or Docker test execution is claimed.
+
+
+## M16 follow-up
+
+M16 adds the production deployment configuration template and operational hardening contract, including OIDC issuer/audience expectations, secret handling, migration identity separation, outbox worker lifecycle, health/readiness acceptance gates, and observability/data-redaction requirements. See [PAYMENT_PRODUCTION_RUNTIME_M16.md](PAYMENT_PRODUCTION_RUNTIME_M16.md). These operational gates are documented, not represented as implemented health endpoints or automatic worker scheduling.
