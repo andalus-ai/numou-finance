@@ -25,7 +25,7 @@ class PaymentV1ResourcePostgresHttpTest {
         org.junit.jupiter.api.Assertions.assertEquals(firstPayment, replayPayment);
 
         given()
-                .header("X-Test-Verified-Tenant", TENANT_A)
+                .header("X-Test-Principal-Tenant", TENANT_A)
                 .header("X-Tenant-Id", TENANT_A)
                 .header("Idempotency-Key", "http-idempotency-1")
                 .contentType("application/json")
@@ -44,7 +44,7 @@ class PaymentV1ResourcePostgresHttpTest {
         assertNotEquals(tenantAPayment, tenantBPayment);
 
         given()
-                .header("X-Test-Verified-Tenant", TENANT_B)
+                .header("X-Test-Principal-Tenant", TENANT_B)
                 .header("X-Tenant-Id", TENANT_B)
                 .when()
                 .get("/api/v1/payments/{paymentId}", tenantAPayment)
@@ -54,7 +54,7 @@ class PaymentV1ResourcePostgresHttpTest {
 
         // The requested tenant header is only a scope assertion, never authority.
         given()
-                .header("X-Test-Verified-Tenant", TENANT_B)
+                .header("X-Test-Principal-Tenant", TENANT_B)
                 .header("X-Tenant-Id", TENANT_A)
                 .when()
                 .get("/api/v1/payments/{paymentId}", tenantAPayment)
@@ -79,7 +79,7 @@ class PaymentV1ResourcePostgresHttpTest {
         org.junit.jupiter.api.Assertions.assertEquals(firstRefund, replayRefund);
 
         given()
-                .header("X-Test-Verified-Tenant", TENANT_A)
+                .header("X-Test-Principal-Tenant", TENANT_A)
                 .header("X-Tenant-Id", TENANT_A)
                 .header("Idempotency-Key", "refund-http-key")
                 .contentType("application/json")
@@ -97,9 +97,9 @@ class PaymentV1ResourcePostgresHttpTest {
     }
 
     private static String createPayment(
-            String verifiedTenant, String assertedTenant, String idempotencyKey, String amount) {
+            String syntheticPrincipalTenant, String assertedTenant, String idempotencyKey, String amount) {
         return given()
-                .header("X-Test-Verified-Tenant", verifiedTenant)
+                .header("X-Test-Principal-Tenant", syntheticPrincipalTenant)
                 .header("X-Tenant-Id", assertedTenant)
                 .header("Idempotency-Key", idempotencyKey)
                 .contentType("application/json")
@@ -115,7 +115,7 @@ class PaymentV1ResourcePostgresHttpTest {
     private static String requestRefund(
             String tenant, String paymentId, String idempotencyKey, String body) {
         return given()
-                .header("X-Test-Verified-Tenant", tenant)
+                .header("X-Test-Principal-Tenant", tenant)
                 .header("X-Tenant-Id", tenant)
                 .header("Idempotency-Key", idempotencyKey)
                 .contentType("application/json")
