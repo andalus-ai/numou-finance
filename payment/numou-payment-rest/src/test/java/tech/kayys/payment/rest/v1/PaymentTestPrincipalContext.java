@@ -15,8 +15,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Test-only host boundary. The test header represents a principal already
- * authenticated by the test harness; it is not part of the production API.
+ * Test-only synthetic principal selector. It bypasses real authentication and
+ * must never be packaged in or enabled by a production runtime.
  */
 @Alternative
 @Priority(1)
@@ -31,7 +31,7 @@ public class PaymentTestPrincipalContext implements CurrentPrincipalContextPort 
 
     @Override
     public Optional<VerifiedPrincipalContext> current() {
-        String tenantHeader = headers.getHeaderString("X-Test-Verified-Tenant");
+        String tenantHeader = headers.getHeaderString("X-Test-Principal-Tenant");
         if (tenantHeader == null || tenantHeader.isBlank()) {
             return Optional.empty();
         }
