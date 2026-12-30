@@ -190,14 +190,14 @@ class PostgresJournalPostingUnitOfWorkTest {
         JournalEntry firstReversal = reversalOf(original, accountingDate, "actor", "correction");
         OutboxEvent event = OutboxEvent.of("JournalEntry", firstReversal.id().value().toString(),
                 "JournalEntryReversed", tenant, ledger,
-                "{\\"schemaVersion\\":1,\\"eventType\\":\\"JournalEntryReversed\\"}");
+                "{\"schemaVersion\":1,\"eventType\":\"JournalEntryReversed\"}");
         JournalEntryId firstId = unitOfWork.reverse(original.id(), firstReversal, List.of(event),
                 "journal-reversal", "reverse-original-1").await().indefinitely();
 
         JournalEntry retry = reversalOf(original, accountingDate, "actor", "correction");
         OutboxEvent retryEvent = OutboxEvent.of("JournalEntry", retry.id().value().toString(),
                 "JournalEntryReversed", tenant, ledger,
-                "{\\"schemaVersion\\":1,\\"eventType\\":\\"JournalEntryReversed\\"}");
+                "{\"schemaVersion\":1,\"eventType\":\"JournalEntryReversed\"}");
         JournalEntryId replayId = unitOfWork.reverse(original.id(), retry, List.of(retryEvent),
                 "journal-reversal", "reverse-original-1").await().indefinitely();
 
