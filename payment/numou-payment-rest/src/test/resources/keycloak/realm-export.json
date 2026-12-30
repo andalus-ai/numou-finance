@@ -1,0 +1,25 @@
+{
+  "realm": "numou-payment",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "clients": [{
+    "clientId": "payment-api",
+    "enabled": true,
+    "protocol": "openid-connect",
+    "publicClient": false,
+    "secret": "payment-test-secret",
+    "directAccessGrantsEnabled": true,
+    "standardFlowEnabled": false,
+    "serviceAccountsEnabled": false,
+    "protocolMappers": [
+      {"name":"Numou user id","protocol":"openid-connect","protocolMapper":"oidc-usermodel-attribute-mapper","consentRequired":false,"config":{"user.attribute":"numou_user_id","claim.name":"numou_user_id","jsonType.label":"String","id.token.claim":"true","access.token.claim":"true","userinfo.token.claim":"true"}},
+      {"name":"Numou active tenant","protocol":"openid-connect","protocolMapper":"oidc-usermodel-attribute-mapper","consentRequired":false,"config":{"user.attribute":"numou_tenant_id","claim.name":"numou_tenant_id","jsonType.label":"String","id.token.claim":"true","access.token.claim":"true","userinfo.token.claim":"true"}},
+      {"name":"Numou tenant memberships","protocol":"openid-connect","protocolMapper":"oidc-usermodel-attribute-mapper","consentRequired":false,"config":{"user.attribute":"numou_tenants","claim.name":"numou_tenants","jsonType.label":"String","multivalued":"true","id.token.claim":"true","access.token.claim":"true","userinfo.token.claim":"true"}}
+    ]
+  }],
+  "users": [
+    {"username":"tenant-a","enabled":true,"credentials":[{"type":"password","value":"payment-test-password","temporary":false}],"attributes":{"numou_user_id":["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],"numou_tenant_id":["11111111-1111-4111-8111-111111111111"],"numou_tenants":["11111111-1111-4111-8111-111111111111"]}},
+    {"username":"tenant-b","enabled":true,"credentials":[{"type":"password","value":"payment-test-password","temporary":false}],"attributes":{"numou_user_id":["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"],"numou_tenant_id":["33333333-3333-4333-8333-333333333333"],"numou_tenants":["33333333-3333-4333-8333-333333333333"]}}
+  ]
+}
