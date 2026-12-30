@@ -8,17 +8,17 @@ Coverage added:
 
 - Tenant-scoped payment creation and idempotent replay over HTTP.
 - A semantic request change under the same idempotency key returns HTTP 409.
-- The same idempotency key can be used independently by two verified tenant contexts.
-- A tenant cannot retrieve another tenant's payment (HTTP 404 within the authorized tenant scope).
-- A tenant assertion that differs from the verified context is rejected (HTTP 403).
+- The same idempotency key can be used independently by two synthetic tenant-principal contexts.
+- A tenant cannot retrieve another tenant's payment (HTTP 404 within the selected tenant scope).
+- A tenant assertion that differs from the selected principal context is rejected (HTTP 403).
 - Refund creation and replay are idempotent; semantic key reuse conflicts (HTTP 409).
 - PostgreSQL 16 is started by Testcontainers and the adapter's Flyway migrations are applied at Quarkus startup.
 
 ## Test identity boundary
 
-The REST module uses a test-source-only CDI alternative, `PaymentTestPrincipalContext`, to provide a trusted principal context for HTTP tests. The test harness supplies `X-Test-Verified-Tenant`; production code does not recognize this header, and the fixture is not packaged in the runtime artifact.
+The REST module uses a test-source-only CDI alternative, `PaymentTestPrincipalContext`, to synthesize a principal context from the test-only `X-Test-Principal-Tenant` header. This is a test selector, not authentication: it is deliberately controllable by the test HTTP client and must never be packaged in or enabled by a production runtime.
 
-The tests deliberately disable the production `RequestSecurityFilter` prefix in the REST module's test configuration so they can isolate the payment host boundary and persistence composition. This is not an OIDC/JWT authentication test and does not replace the Numou Security adapter's own authentication/filter tests.
+The tests disable the production `RequestSecurityFilter` prefix in the REST module's test configuration so they can isolate the payment HTTP/CDI/persistence composition. This suite does not verify OIDC/JWT authentication or the real Security request filter. It does verify that the payment tenant-authorization adapter compares the command's tenant assertion with the context supplied at its host boundary.
 
 ## Acceptance limits
 
@@ -33,4 +33,4 @@ The production composition remains:
 
 `PaymentV1Resource` → `PaymentApplicationPort` → `PostgresPaymentApplicationAdapter` → `PaymentTenantAuthorizationPort` → `NumouSecurityPaymentTenantAuthorizationAdapter` → `CurrentPrincipalContextPort`.
 
-The client-supplied `X-Tenant-Id` is only an assertion and is compared against the trusted context; it is never used to construct the principal.
+The client-supplied `X-Tenant-Id` is only an assertion and is compared against the host-supplied context; it is never used to construct the principal.
