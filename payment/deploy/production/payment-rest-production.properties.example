@@ -1,0 +1,22 @@
+# Deployment template only. Inject every value from the platform secret/configuration manager.
+# Never commit real credentials or copy test realm settings into production.
+
+quarkus.oidc.application-type=service
+quarkus.oidc.auth-server-url=${PAYMENT_OIDC_ISSUER_URL}
+quarkus.oidc.client-id=${PAYMENT_OIDC_CLIENT_ID}
+quarkus.oidc.credentials.secret=${PAYMENT_OIDC_CLIENT_SECRET}
+quarkus.oidc.token.issuer=${PAYMENT_OIDC_ISSUER_URL}
+quarkus.oidc.token.audience=${PAYMENT_OIDC_EXPECTED_AUDIENCE}
+
+quarkus.datasource.db-kind=postgresql
+quarkus.datasource.jdbc.url=${PAYMENT_DATABASE_JDBC_URL}
+quarkus.datasource.username=${PAYMENT_DATABASE_USERNAME}
+quarkus.datasource.password=${PAYMENT_DATABASE_PASSWORD}
+quarkus.hibernate-orm.database.generation=none
+
+# Run migrations as a controlled, single-instance release step.
+# Enable only when this process is explicitly the designated migration job.
+quarkus.flyway.migrate-at-start=false
+
+# Keep the production security boundary enabled; never use the M14 test bypass.
+numou.security.protected-prefixes=/api/
