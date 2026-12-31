@@ -214,6 +214,10 @@ class PostgresJournalPostingUnitOfWorkTest {
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
         assertEquals(1, countOutboxEvents(tenant, ledger, "JournalEntryReversed"));
         assertEquals(1, countReversals(tenant, ledger, original.id()));
+        JournalEntry conflictingKey = reversalOf(original, accountingDate, "actor", "correction");
+        assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original.id(), conflictingKey, List.of(),
+                "journal-reversal", "reverse-original-2").await().indefinitely(),
+                "a different key cannot create a second full reversal for the same original");
     }
 
     @Test
@@ -400,24 +404,6 @@ class PostgresJournalPostingUnitOfWorkTest {
                 return rows.getInt(1);
             }
         }
-
-        try (var connection = dataSource.getConnection();
-             var statement = connection.prepareStatement("""
-                     SELECT COUNT(*) FROM accounting.outbox_event
-                      WHERE tenant_id = ? AND ledger_id = ? AND event_type = 'JournalEntryReversed'
-                     """)) {
-            statement.setString(1, tenant.value());
-            statement.setString(2, ledger.value());
-            try (var rows = statement.executeQuery()) {
-                assertTrue(rows.next());
-                assertEquals(1, rows.getInt(1), "replay must not publish another reversal event");
-            }
-        }
-
-        JournalEntry conflictingKey = reversalOf(original, accountingDate, "actor", "correction");
-        assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original.id(), conflictingKey, List.of(),
-                "journal-reversal", "reverse-original-2").await().indefinitely(),
-                "a different key cannot create a second full reversal for the same original");
     }
 
     private void createOpenPeriod(TenantRef tenant, LedgerId ledger, java.time.LocalDate date) throws Exception {
@@ -592,7 +578,7 @@ class PostgresJournalPostingUnitOfWorkTest {
 
         Instant requestedAt = Instant.now();
         ReversalApproval approval = ReversalApproval.request(
-                ReversalApprovalId.generate(), tenant, ledger, original.id(), fingerprintForTest(original),
+                ReversalApprovalId.generate(), tenant, ledger, original.id(), JournalEntryFingerprint.of(original),
                 date, "Correct misclassification", "maker-1", "reversal-policy-v1",
                 requestedAt, requestedAt.plusSeconds(900));
         PostgresReversalApprovalRepository approvals = new PostgresReversalApprovalRepository(dataSource);
@@ -606,16 +592,16 @@ class PostgresJournalPostingUnitOfWorkTest {
         OutboxEvent event = reversalEvent(tenant, ledger, original.id(), reversal.id());
         assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal, List.of(event),
                 approval.id(), approved.version(), "untrusted-actor", "approved-reversal-wrong-actor",
-                reversalFingerprintForTest(reversal)).await().indefinitely());
+                JournalEntryFingerprint.ofReversal(reversal)).await().indefinitely());
         assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal, List.of(event),
                 approval.id(), approved.version() - 1, "checker-1", "approved-reversal-stale-version",
-                reversalFingerprintForTest(reversal)).await().indefinitely());
+                JournalEntryFingerprint.ofReversal(reversal)).await().indefinitely());
         assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal, List.of(event),
                 ReversalApprovalId.generate(), approved.version(), "checker-1", "approved-reversal-wrong-scope",
-                reversalFingerprintForTest(reversal)).await().indefinitely());
+                JournalEntryFingerprint.ofReversal(reversal)).await().indefinitely());
 
         JournalEntryId result = unitOfWork.reverse(original, reversal, List.of(event), approval.id(),
-                approved.version(), "checker-1", "approved-reversal-1", reversalFingerprintForTest(reversal))
+                approved.version(), "checker-1", "approved-reversal-1", JournalEntryFingerprint.ofReversal(reversal))
                 .await().indefinitely();
 
         assertEquals(reversal.id(), result);
@@ -632,7 +618,7 @@ class PostgresJournalPostingUnitOfWorkTest {
         assertEquals(0, new BigDecimal("0.00").compareTo(accounts.findById(tenant, ledger, revenue.id())
                 .await().indefinitely().orElseThrow().getCurrentBalance().amount()));
         JournalEntryId replay = unitOfWork.reverse(original, reversal, List.of(event), approval.id(),
-                approved.version(), "checker-1", "approved-reversal-1", reversalFingerprintForTest(reversal))
+                approved.version(), "checker-1", "approved-reversal-1", JournalEntryFingerprint.ofReversal(reversal))
                 .await().indefinitely();
         assertEquals(reversal.id(), replay);
         assertEquals(1, countOutboxEvents(tenant, ledger, "JournalEntryReversed"),
@@ -671,7 +657,7 @@ class PostgresJournalPostingUnitOfWorkTest {
                 .await().indefinitely();
         Instant requestedAt = Instant.now();
         ReversalApproval approval = ReversalApproval.request(
-                ReversalApprovalId.generate(), tenant, ledger, original.id(), fingerprintForTest(original),
+                ReversalApprovalId.generate(), tenant, ledger, original.id(), JournalEntryFingerprint.of(original),
                 date, "Concurrent consumption", "maker-concurrent", "reversal-policy-v1",
                 requestedAt, requestedAt.plusSeconds(900));
         PostgresReversalApprovalRepository approvals = new PostgresReversalApprovalRepository(dataSource);
@@ -693,14 +679,14 @@ class PostgresJournalPostingUnitOfWorkTest {
                 assertTrue(start.await(5, TimeUnit.SECONDS));
                 return unitOfWork.reverse(original, firstReversal, List.of(firstEvent), approval.id(),
                         approved.version(), "checker-concurrent", "approved-reversal-concurrent-1",
-                        reversalFingerprintForTest(firstReversal)).await().indefinitely();
+                        JournalEntryFingerprint.ofReversal(firstReversal)).await().indefinitely();
             });
             Future<JournalEntryId> second = executor.submit(() -> {
                 ready.countDown();
                 assertTrue(start.await(5, TimeUnit.SECONDS));
                 return unitOfWork.reverse(original, secondReversal, List.of(secondEvent), approval.id(),
                         approved.version(), "checker-concurrent", "approved-reversal-concurrent-2",
-                        reversalFingerprintForTest(secondReversal)).await().indefinitely();
+                        JournalEntryFingerprint.ofReversal(secondReversal)).await().indefinitely();
             });
             assertTrue(ready.await(5, TimeUnit.SECONDS));
             start.countDown();
@@ -744,7 +730,7 @@ class PostgresJournalPostingUnitOfWorkTest {
         unitOfWork.commit(original, List.of(), "invoice", "invoice-approved-rollback").await().indefinitely();
         Instant requestedAt = Instant.now();
         ReversalApproval approval = ReversalApproval.request(
-                ReversalApprovalId.generate(), tenant, ledger, original.id(), fingerprintForTest(original),
+                ReversalApprovalId.generate(), tenant, ledger, original.id(), JournalEntryFingerprint.of(original),
                 date, "Rollback proof", "maker-2", "reversal-policy-v1",
                 requestedAt, requestedAt.plusSeconds(900));
         PostgresReversalApprovalRepository approvals = new PostgresReversalApprovalRepository(dataSource);
@@ -758,7 +744,7 @@ class PostgresJournalPostingUnitOfWorkTest {
                 "JournalEntryReversed", tenant, ledger, "not-json");
         assertThrows(RuntimeException.class, () -> unitOfWork.reverse(original, reversal, List.of(invalid),
                 approval.id(), approved.version(), "checker-2", "approved-reversal-rollback",
-                reversalFingerprintForTest(reversal)).await().indefinitely());
+                JournalEntryFingerprint.ofReversal(reversal)).await().indefinitely());
 
         var stillApproved = approvals.findById(tenant, ledger, approval.id()).await().indefinitely().orElseThrow();
         assertEquals(ReversalApproval.State.APPROVED, stillApproved.approval().state());
