@@ -7,10 +7,11 @@ import org.junit.jupiter.api.Test;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 @QuarkusTest
-@QuarkusTestResource(PostgresPaymentTestResource.class)
+@QuarkusTestResource(PaymentRuntimeTestResource.class)
 @TestProfile(PostgresPaymentTestProfile.class)
 class PaymentV1ResourcePostgresHttpTest {
 
@@ -18,14 +19,15 @@ class PaymentV1ResourcePostgresHttpTest {
     private static final String TENANT_B = "33333333-3333-4333-8333-333333333333";
 
     @Test
-    void createReplayAndSemanticKeyReuseConflictAreEnforcedOverHttp() {
-        String firstPayment = createPayment(TENANT_A, TENANT_A, "http-idempotency-1", "125.00");
-        String replayPayment = createPayment(TENANT_A, TENANT_A, "http-idempotency-1", "125.00");
+    void verifiedOidcPrincipalCreatesPaymentsAndEnforcesIdempotency() {
+        String token = PaymentOidcTokens.accessToken(PaymentOidcTokens.TENANT_A_USER);
+        String firstPayment = createPayment(token, TENANT_A, "http-idempotency-1", "125.00");
+        String replayPayment = createPayment(token, TENANT_A, "http-idempotency-1", "125.00");
 
-        org.junit.jupiter.api.Assertions.assertEquals(firstPayment, replayPayment);
+        assertEquals(firstPayment, replayPayment);
 
         given()
-                .header("X-Test-Principal-Tenant", TENANT_A)
+                .auth().oauth2(token)
                 .header("X-Tenant-Id", TENANT_A)
                 .header("Idempotency-Key", "http-idempotency-1")
                 .contentType("application/json")
@@ -38,13 +40,15 @@ class PaymentV1ResourcePostgresHttpTest {
     }
 
     @Test
-    void tenantScopedKeysAndReadsDoNotCrossTenantBoundaries() {
-        String tenantAPayment = createPayment(TENANT_A, TENANT_A, "same-key", "10.00");
-        String tenantBPayment = createPayment(TENANT_B, TENANT_B, "same-key", "10.00");
+    void oidcTenantMembershipAndHeaderAssertionPreventCrossTenantAccess() {
+        String tokenA = PaymentOidcTokens.accessToken(PaymentOidcTokens.TENANT_A_USER);
+        String tokenB = PaymentOidcTokens.accessToken(PaymentOidcTokens.TENANT_B_USER);
+        String tenantAPayment = createPayment(tokenA, TENANT_A, "same-key", "10.00");
+        String tenantBPayment = createPayment(tokenB, TENANT_B, "same-key", "10.00");
         assertNotEquals(tenantAPayment, tenantBPayment);
 
         given()
-                .header("X-Test-Principal-Tenant", TENANT_B)
+                .auth().oauth2(tokenB)
                 .header("X-Tenant-Id", TENANT_B)
                 .when()
                 .get("/api/v1/payments/{paymentId}", tenantAPayment)
@@ -52,20 +56,21 @@ class PaymentV1ResourcePostgresHttpTest {
                 .statusCode(404)
                 .body("code", equalTo("PAYMENT_NOT_FOUND"));
 
-        // The requested tenant header is only a scope assertion, never authority.
+        // The request header cannot switch a signed token's active tenant.
         given()
-                .header("X-Test-Principal-Tenant", TENANT_B)
+                .auth().oauth2(tokenB)
                 .header("X-Tenant-Id", TENANT_A)
                 .when()
                 .get("/api/v1/payments/{paymentId}", tenantAPayment)
                 .then()
                 .statusCode(403)
-                .body("code", equalTo("TENANT_FORBIDDEN"));
+                .body("code", equalTo("forbidden"));
     }
 
     @Test
-    void refundRequestsAreTenantScopedAndIdempotentOverHttp() {
-        String paymentId = createPayment(TENANT_A, TENANT_A, "refund-parent", "100.00");
+    void signedOidcPrincipalCanRequestAndReplayRefunds() {
+        String token = PaymentOidcTokens.accessToken(PaymentOidcTokens.TENANT_A_USER);
+        String paymentId = createPayment(token, TENANT_A, "refund-parent", "100.00");
         String body = """
                 {
                   "amount": 25.00,
@@ -73,13 +78,12 @@ class PaymentV1ResourcePostgresHttpTest {
                 }
                 """;
 
-        String firstRefund = requestRefund(TENANT_A, paymentId, "refund-http-key", body);
-        String replayRefund = requestRefund(TENANT_A, paymentId, "refund-http-key", body);
-
-        org.junit.jupiter.api.Assertions.assertEquals(firstRefund, replayRefund);
+        String firstRefund = requestRefund(token, TENANT_A, paymentId, "refund-http-key", body);
+        String replayRefund = requestRefund(token, TENANT_A, paymentId, "refund-http-key", body);
+        assertEquals(firstRefund, replayRefund);
 
         given()
-                .header("X-Test-Principal-Tenant", TENANT_A)
+                .auth().oauth2(token)
                 .header("X-Tenant-Id", TENANT_A)
                 .header("Idempotency-Key", "refund-http-key")
                 .contentType("application/json")
@@ -96,10 +100,35 @@ class PaymentV1ResourcePostgresHttpTest {
                 .body("code", equalTo("IDEMPOTENCY_CONFLICT"));
     }
 
-    private static String createPayment(
-            String syntheticPrincipalTenant, String assertedTenant, String idempotencyKey, String amount) {
+    @Test
+    void missingBearerTokenIsRejectedByTheSecurityRequestFilter() {
+        given()
+                .header("X-Tenant-Id", TENANT_A)
+                .when()
+                .get("/api/v1/payments/{paymentId}", "00000000-0000-0000-0000-000000000001")
+                .then()
+                .statusCode(401)
+                .body("code", equalTo("unauthenticated"));
+    }
+
+    @Test
+    void testOnlyIdentityHeadersCannotCreateAnAuthenticatedPrincipal() {
+        given()
+                .header("X-Test-Principal-Tenant", TENANT_A)
+                .header("X-Tenant-Id", TENANT_A)
+                .header("Idempotency-Key", "header-only-attempt")
+                .contentType("application/json")
+                .body(paymentBody("1.00"))
+                .when()
+                .post("/api/v1/payments")
+                .then()
+                .statusCode(401)
+                .body("code", equalTo("unauthenticated"));
+    }
+
+    private static String createPayment(String token, String assertedTenant, String idempotencyKey, String amount) {
         return given()
-                .header("X-Test-Principal-Tenant", syntheticPrincipalTenant)
+                .auth().oauth2(token)
                 .header("X-Tenant-Id", assertedTenant)
                 .header("Idempotency-Key", idempotencyKey)
                 .contentType("application/json")
@@ -113,9 +142,9 @@ class PaymentV1ResourcePostgresHttpTest {
     }
 
     private static String requestRefund(
-            String tenant, String paymentId, String idempotencyKey, String body) {
+            String token, String tenant, String paymentId, String idempotencyKey, String body) {
         return given()
-                .header("X-Test-Principal-Tenant", tenant)
+                .auth().oauth2(token)
                 .header("X-Tenant-Id", tenant)
                 .header("Idempotency-Key", idempotencyKey)
                 .contentType("application/json")
@@ -134,8 +163,8 @@ class PaymentV1ResourcePostgresHttpTest {
                   "callerReference": "order-http-integration",
                   "amount": %s,
                   "currency": "IDR",
-                  "description": "PostgreSQL HTTP integration",
-                  "metadata": {"suite": "m14"}
+                  "description": "PostgreSQL OIDC integration",
+                  "metadata": {"suite": "m15"}
                 }
                 """.formatted(amount);
     }

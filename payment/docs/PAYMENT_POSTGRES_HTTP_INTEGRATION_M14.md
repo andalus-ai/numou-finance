@@ -34,3 +34,8 @@ The production composition remains:
 `PaymentV1Resource` → `PaymentApplicationPort` → `PostgresPaymentApplicationAdapter` → `PaymentTenantAuthorizationPort` → `NumouSecurityPaymentTenantAuthorizationAdapter` → `CurrentPrincipalContextPort`.
 
 The client-supplied `X-Tenant-Id` is only an assertion and is compared against the host-supplied context; it is never used to construct the principal.
+
+
+## M15 follow-up
+
+M15 replaces the synthetic identity fixture and disabled request-filter boundary described above with signed Keycloak OIDC access tokens and the actual Numou Security adapter. See [PAYMENT_OIDC_AUTHENTICATED_RUNTIME_M15.md](PAYMENT_OIDC_AUTHENTICATED_RUNTIME_M15.md) for the updated end-to-end host test design.
